@@ -14,7 +14,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <script type="module" crossorigin src="./assets/index-C6A8ifx-.js"></script>
+    <script type="module" crossorigin src="./assets/index-cKpvg4Jm.js"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-DzHUxEq6.css">
   </head>
   <body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased selection:bg-emerald-500 selection:text-white">
@@ -22,7 +22,18 @@
     <script>
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('./sw.js').catch(err => console.log('SW registration error:', err));
+          navigator.serviceWorker.register('./sw.js').then(reg => {
+            reg.update(); // Check for sw updates immediately
+          }).catch(err => console.log('SW registration error:', err));
+        });
+
+        // Auto reload when new service worker takes over
+        let refreshing = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (!refreshing) {
+            refreshing = true;
+            window.location.reload();
+          }
         });
       }
     </script>
