@@ -66,6 +66,7 @@ export default function App() {
 
   // Sync handler
   const triggerSync = async (userInitiated = true) => {
+    if (isSyncing) return;
     setIsSyncing(true);
     setSyncStatus(null);
     try {

@@ -12,10 +12,9 @@ const FILE_PATH = 'zamangir_data.json';
 let isSyncInProgress = false;
 
 /**
- * Fetch remote file with cache-busting to always get latest SHA
+ * Fetch remote file with cache-busting to always get fresh state from GitHub
  */
 async function fetchRemoteFile(cleanRepo, branch, headers) {
-  // Use unique timestamp param and no-store to prevent browser/CDN caching
   const url = `https://api.github.com/repos/${cleanRepo}/contents/${FILE_PATH}?ref=${branch}&_t=${Date.now()}`;
   
   const getRes = await fetch(url, {
@@ -32,7 +31,7 @@ async function fetchRemoteFile(cleanRepo, branch, headers) {
     const data = await getRes.json();
     const sha = data.sha;
     
-    // Decode UTF-8 base64 safely
+    // Decode UTF-8 base64
     const binaryString = atob(data.content.replace(/\s/g, ''));
     const bytes = new Uint8Array(binaryString.length);
     for (let i = 0; i < binaryString.length; i++) {
@@ -44,6 +43,7 @@ async function fetchRemoteFile(cleanRepo, branch, headers) {
     return {
       exists: true,
       sha,
+      rawContent: decodedJson,
       projects: parsed.projects || [],
       entries: parsed.entries || []
     };
@@ -51,24 +51,25 @@ async function fetchRemoteFile(cleanRepo, branch, headers) {
     return {
       exists: false,
       sha: null,
+      rawContent: null,
       projects: [],
       entries: []
     };
   } else if (getRes.status === 401 || getRes.status === 403) {
-    throw new Error('خطای دسترسی گیت‌هاب: توکن معتبر نیست یا دسترسی repo ندارد.');
+    throw new Error('خطای دسترسی: توکن معتبر نیست یا تیک repo ندارد.');
   } else {
     throw new Error(`خطای دریافت از گیت‌هاب (${getRes.status}): ${getRes.statusText}`);
   }
 }
 
 /**
- * Sync local data with GitHub repository with auto-retry on SHA conflict
+ * Sync local data with GitHub repository
  */
 export async function syncWithGitHub() {
   if (isSyncInProgress) {
     return {
-      success: false,
-      message: 'یک عملیات همگام‌سازی در حال انجام است. لطفاً چند لحظه صبر کنید.'
+      success: true,
+      message: 'همگام‌سازی در حال انجام است...'
     };
   }
 
@@ -110,10 +111,29 @@ export async function syncWithGitHub() {
         saveProjects(mergedProjects);
         saveEntries(mergedEntries);
 
-        // 3. Prepare payload to commit back to GitHub
+        // 3. Check if anything actually changed compared to remote
+        const hasChangesFromRemote = 
+          JSON.stringify(remote.projects) !== JSON.stringify(mergedProjects) ||
+          JSON.stringify(remote.entries) !== JSON.stringify(mergedEntries);
+
+        const now = new Date().toISOString();
+
+        // If remote already has identical data, no need to commit to GitHub!
+        if (remote.exists && !hasChangesFromRemote) {
+          saveSettings({ ...settings, lastSync: now });
+          const activeProjectsCount = mergedProjects.filter(p => !p.isDeleted).length;
+          const activeEntriesCount = mergedEntries.filter(e => !e.isDeleted).length;
+          return {
+            success: true,
+            message: `همگام‌سازی کامل است (${activeProjectsCount} پروژه، ${activeEntriesCount} رکورد).`,
+            lastSync: now
+          };
+        }
+
+        // 4. Commit back to GitHub only if local had new/modified data
         const dataToSave = {
           version: 1,
-          lastSyncedAt: new Date().toISOString(),
+          lastSyncedAt: now,
           projects: mergedProjects,
           entries: mergedEntries
         };
@@ -147,12 +167,7 @@ export async function syncWithGitHub() {
         });
 
         if (putRes.ok) {
-          const now = new Date().toISOString();
-          saveSettings({
-            ...settings,
-            lastSync: now
-          });
-
+          saveSettings({ ...settings, lastSync: now });
           const activeProjectsCount = mergedProjects.filter(p => !p.isDeleted).length;
           const activeEntriesCount = mergedEntries.filter(e => !e.isDeleted).length;
 
@@ -163,10 +178,10 @@ export async function syncWithGitHub() {
           };
         }
 
-        // If 409 Conflict (SHA changed in background), retry with fresh fetch
+        // If 409 Conflict (SHA changed in background), wait and retry with fresh fetch
         if (putRes.status === 409 && attempt < 3) {
           console.warn(`SHA conflict on attempt ${attempt}, retrying with fresh fetch...`);
-          await new Promise(r => setTimeout(r, 400));
+          await new Promise(r => setTimeout(r, 600));
           continue;
         }
 
@@ -178,8 +193,8 @@ export async function syncWithGitHub() {
 
       } catch (err) {
         lastError = err;
-        if (attempt < 3 && err.message?.includes('fetch')) {
-          await new Promise(r => setTimeout(r, 500));
+        if (attempt < 3) {
+          await new Promise(r => setTimeout(r, 600));
           continue;
         }
         break;
