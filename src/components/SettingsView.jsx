@@ -35,6 +35,23 @@ export default function SettingsView({ onSync, isSyncing, syncStatus }) {
     setTimeout(() => setSaveSuccess(false), 3000);
   };
 
+  // Force update app and clear service worker caches
+  const handleForceUpdate = async () => {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      for (const reg of regs) {
+        await reg.unregister();
+      }
+    }
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      for (const k of keys) {
+        await caches.delete(k);
+      }
+    }
+    window.location.reload(true);
+  };
+
   // Export JSON backup
   const handleExportBackup = () => {
     const data = {
@@ -256,6 +273,16 @@ export default function SettingsView({ onSync, isSyncing, syncStatus }) {
               className="hidden"
             />
           </label>
+
+          <button
+            type="button"
+            onClick={handleForceUpdate}
+            className="flex items-center gap-2 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-medium rounded-xl border border-slate-700 transition-all active:scale-95"
+            title="حذف حافظه موقت و دریافت نسخه جدید برنامه"
+          >
+            <RotateCw className="w-4 h-4 text-amber-400" />
+            <span>بروزرسانی نسخه برنامه و پاکسازی کش</span>
+          </button>
         </div>
       </div>
 
