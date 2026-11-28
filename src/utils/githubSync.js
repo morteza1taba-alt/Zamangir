@@ -19,12 +19,7 @@ async function fetchRemoteFile(cleanRepo, branch, headers) {
   
   const getRes = await fetch(url, {
     method: 'GET',
-    headers: {
-      ...headers,
-      'Cache-Control': 'no-cache, no-store, must-revalidate',
-      'Pragma': 'no-cache'
-    },
-    cache: 'no-store'
+    headers: headers
   });
 
   if (getRes.status === 200) {
