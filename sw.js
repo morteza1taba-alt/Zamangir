@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zamangir-v1';
+const CACHE_NAME = 'zamangir-v2';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -31,7 +31,7 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Only cache GET requests and non-API calls (ignore GitHub API calls)
+  // Never cache GitHub API calls
   if (event.request.method !== 'GET' || event.request.url.includes('api.github.com')) {
     return;
   }
@@ -39,7 +39,6 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       if (cachedResponse) {
-        // Fetch in background to update cache
         fetch(event.request).then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200) {
             caches.open(CACHE_NAME).then((cache) => {
@@ -59,7 +58,6 @@ self.addEventListener('fetch', (event) => {
         });
         return networkResponse;
       }).catch(() => {
-        // Offline fallback
         return caches.match('./index.html');
       });
     })
