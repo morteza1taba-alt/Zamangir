@@ -1,0 +1,19 @@
+{
+  "name": "زمانگیر - ثبت زمان کارهای من",
+  "short_name": "زمانگیر",
+  "description": "برنامه ساده و مدرن ثبت زمان با پشتیبانی از تقویم شمسی و سینک با گیت‌هاب",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "dir": "rtl",
+  "lang": "fa",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
