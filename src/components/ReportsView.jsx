@@ -47,33 +47,52 @@ function EntryLogRow({ entry, project, onDelete, onUpdateNote }) {
   const dateObj = new Date(entry.startTime || entry.createdAt);
 
   return (
-    <div className="py-2.5 px-2 flex items-center justify-between gap-3 group hover:bg-slate-800/30 rounded-xl transition-colors">
+    <div className="py-2.5 px-2 flex flex-col md:flex-row md:items-center justify-between gap-2.5 md:gap-4 group hover:bg-slate-800/30 rounded-xl transition-colors">
       
-      {/* Project & Timestamp */}
-      <div className="flex items-center gap-2.5 min-w-0 shrink-0">
-        <span 
-          className="w-3 h-3 rounded-full shrink-0"
-          style={{ backgroundColor: project.color }}
-        />
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="font-bold text-xs sm:text-sm text-slate-200 truncate max-w-[130px] sm:max-w-[200px]">
-              {project.title}
-            </span>
-            {entry.manual && (
-              <span className="text-[10px] bg-slate-800 text-slate-400 px-1.5 py-0.2 rounded border border-slate-700">
-                دستی
+      {/* Top section on mobile / Start section on desktop */}
+      <div className="flex items-center justify-between gap-3 min-w-0 md:shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span 
+            className="w-3 h-3 rounded-full shrink-0"
+            style={{ backgroundColor: project.color }}
+          />
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="font-bold text-xs sm:text-sm text-slate-200 truncate max-w-[150px] sm:max-w-[220px]">
+                {project.title}
               </span>
-            )}
+              {entry.manual && (
+                <span className="text-[10px] bg-slate-800 text-slate-400 px-1.5 py-0.2 rounded border border-slate-700">
+                  دستی
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-500 mt-0.5 whitespace-nowrap font-mono">
+              {formatJalaliFull(dateObj)} • ساعت {formatTimeOnly(targetTime)}
+            </p>
           </div>
-          <p className="text-[11px] text-slate-500 mt-0.5 whitespace-nowrap font-mono">
-            {formatJalaliFull(dateObj)} • ساعت {formatTimeOnly(targetTime)}
-          </p>
+        </div>
+
+        {/* Mobile only: Duration & Delete on the top line */}
+        <div className="flex md:hidden items-center gap-2 shrink-0">
+          <span className="text-xs font-bold text-emerald-400 font-mono whitespace-nowrap">
+            {formatMinutesHuman(entry.durationMinutes)}
+          </span>
+          <button
+            onClick={() => onDelete(entry.id)}
+            className="p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-all"
+            title="حذف این رکورد"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
 
-      {/* Note input field: fits directly in current row height */}
-      <div className="flex-1 min-w-[120px] max-w-xs sm:max-w-md mx-1">
+      {/* Note input field:
+          On mobile: takes full width on its own second line.
+          On desktop: takes flexible middle space in the same line.
+      */}
+      <div className="w-full md:flex-1 md:max-w-md md:mx-2 pr-5 md:pr-0">
         <input
           type="text"
           value={note}
@@ -85,8 +104,8 @@ function EntryLogRow({ entry, project, onDelete, onUpdateNote }) {
         />
       </div>
 
-      {/* Duration & Delete */}
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+      {/* Desktop only: Duration & Delete at the end of the line */}
+      <div className="hidden md:flex items-center gap-3 shrink-0">
         <span className="text-xs sm:text-sm font-bold text-emerald-400 font-mono whitespace-nowrap">
           {formatMinutesHuman(entry.durationMinutes)}
         </span>
