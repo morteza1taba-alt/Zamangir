@@ -69,7 +69,8 @@ export default function ManualEntryModal({
       manual: true,
       note: note.trim(),
       startTime: targetDate.toISOString(),
-      endTime: targetDate.toISOString()
+      endTime: targetDate.toISOString(),
+      createdAt: new Date().toISOString()
     });
 
     onClose();

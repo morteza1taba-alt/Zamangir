@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   ChevronRight, 
   ChevronLeft, 
@@ -10,17 +10,100 @@ import {
 } from 'lucide-react';
 import { 
   formatJalaliFull, 
-  formatJalaliDate, 
   formatMinutesHuman, 
   formatHoursDecimal, 
+  formatTimeOnly,
   toPersianDigits,
   getDayRange,
   getWeekRange,
-  getMonthRange,
-  getJalaliDate
+  getMonthRange
 } from '../utils/jalali';
 
-export default function ReportsView({ projects, entries, onDeleteEntry }) {
+// Subcomponent for each log row with inline note editing
+function EntryLogRow({ entry, project, onDelete, onUpdateNote }) {
+  const [note, setNote] = useState(entry.note || '');
+
+  useEffect(() => {
+    setNote(entry.note || '');
+  }, [entry.note]);
+
+  const handleBlur = () => {
+    if (note.trim() !== (entry.note || '').trim()) {
+      onUpdateNote(entry.id, note.trim());
+    }
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter') {
+      e.target.blur();
+    }
+  };
+
+  // Determine timestamp: for timer sessions -> endTime, for manual sessions -> createdAt or startTime
+  const targetTime = !entry.manual && entry.endTime 
+    ? new Date(entry.endTime)
+    : new Date(entry.createdAt || entry.startTime || Date.now());
+
+  const dateObj = new Date(entry.startTime || entry.createdAt);
+
+  return (
+    <div className="py-2.5 px-2 flex items-center justify-between gap-3 group hover:bg-slate-800/30 rounded-xl transition-colors">
+      
+      {/* Project & Timestamp */}
+      <div className="flex items-center gap-2.5 min-w-0 shrink-0">
+        <span 
+          className="w-3 h-3 rounded-full shrink-0"
+          style={{ backgroundColor: project.color }}
+        />
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="font-bold text-xs sm:text-sm text-slate-200 truncate max-w-[130px] sm:max-w-[200px]">
+              {project.title}
+            </span>
+            {entry.manual && (
+              <span className="text-[10px] bg-slate-800 text-slate-400 px-1.5 py-0.2 rounded border border-slate-700">
+                دستی
+              </span>
+            )}
+          </div>
+          <p className="text-[11px] text-slate-500 mt-0.5 whitespace-nowrap font-mono">
+            {formatJalaliFull(dateObj)} • ساعت {formatTimeOnly(targetTime)}
+          </p>
+        </div>
+      </div>
+
+      {/* Note input field: fits directly in current row height */}
+      <div className="flex-1 min-w-[120px] max-w-xs sm:max-w-md mx-1">
+        <input
+          type="text"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          onBlur={handleBlur}
+          onKeyDown={handleKeyDown}
+          placeholder="شرح کار (اختیاری)..."
+          className="w-full bg-slate-800/40 hover:bg-slate-800/80 focus:bg-slate-800 text-xs text-slate-200 placeholder:text-slate-600 rounded-lg px-2.5 py-1.5 border border-slate-700/50 focus:border-emerald-500/80 focus:outline-none transition-all"
+        />
+      </div>
+
+      {/* Duration & Delete */}
+      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <span className="text-xs sm:text-sm font-bold text-emerald-400 font-mono whitespace-nowrap">
+          {formatMinutesHuman(entry.durationMinutes)}
+        </span>
+        <button
+          onClick={() => onDelete(entry.id)}
+          className="opacity-0 group-hover:opacity-100 p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-all"
+          title="حذف این رکورد"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+    </div>
+  );
+}
+
+export default function ReportsView({ projects, entries, onDeleteEntry, onUpdateEntryNote }) {
   const [period, setPeriod] = useState('daily'); // 'daily' | 'weekly' | 'monthly'
   const [currentDate, setCurrentDate] = useState(new Date());
 
@@ -317,7 +400,7 @@ export default function ReportsView({ projects, entries, onDeleteEntry }) {
         )}
       </div>
 
-      {/* Detailed Entry Logs */}
+      {/* Detailed Entry Logs with inline note editor and timestamp */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
         <h3 className="font-bold text-slate-200 text-sm mb-4 flex items-center justify-between">
           <span>لیست جزئیات لاگ‌های ثبت‌شده</span>
@@ -334,49 +417,14 @@ export default function ReportsView({ projects, entries, onDeleteEntry }) {
           <div className="divide-y divide-slate-800/80">
             {filteredEntries.map((entry) => {
               const proj = projectMap.get(entry.projectId) || { title: 'پروژه حذف‌شده', color: '#64748b' };
-              const entryDate = new Date(entry.startTime || entry.createdAt);
-
               return (
-                <div 
-                  key={entry.id} 
-                  className="py-3 flex items-center justify-between gap-4 group hover:bg-slate-800/30 px-2 rounded-xl transition-colors"
-                >
-                  <div className="flex items-start gap-3 min-w-0">
-                    <span 
-                      className="w-3 h-3 rounded-full mt-1.5 shrink-0"
-                      style={{ backgroundColor: proj.color }}
-                    />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-sm text-slate-200">{proj.title}</span>
-                        {entry.manual && (
-                          <span className="text-[10px] bg-slate-800 text-slate-400 px-2 py-0.5 rounded-full border border-slate-700">
-                            ثبت دستی
-                          </span>
-                        )}
-                      </div>
-                      {entry.note && (
-                        <p className="text-xs text-slate-400 mt-0.5 truncate">{entry.note}</p>
-                      )}
-                      <p className="text-[11px] text-slate-500 mt-0.5">
-                        {formatJalaliFull(entryDate)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span className="text-sm font-bold text-emerald-400 font-mono">
-                      {formatMinutesHuman(entry.durationMinutes)}
-                    </span>
-                    <button
-                      onClick={() => onDeleteEntry(entry.id)}
-                      className="opacity-0 group-hover:opacity-100 p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-all"
-                      title="حذف این رکورد"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
+                <EntryLogRow
+                  key={entry.id}
+                  entry={entry}
+                  project={proj}
+                  onDelete={onDeleteEntry}
+                  onUpdateNote={onUpdateEntryNote}
+                />
               );
             })}
           </div>

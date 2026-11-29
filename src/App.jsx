@@ -5,7 +5,6 @@ import ReportsView from './components/ReportsView';
 import SettingsView from './components/SettingsView';
 import ProjectModal from './components/ProjectModal';
 import ManualEntryModal from './components/ManualEntryModal';
-import StopTimerModal from './components/StopTimerModal';
 
 import { 
   getStoredProjects, 
@@ -13,6 +12,7 @@ import {
   saveProject, 
   deleteProject, 
   addTimeEntry, 
+  updateTimeEntry,
   deleteTimeEntry, 
   getActiveTimer, 
   saveActiveTimer, 
@@ -32,10 +32,6 @@ export default function App() {
   const [projectToEdit, setProjectToEdit] = useState(null);
   const [isManualEntryOpen, setIsManualEntryOpen] = useState(false);
   const [manualEntryProjectId, setManualEntryProjectId] = useState(null);
-  
-  // Stop Timer Modal State
-  const [isStopModalOpen, setIsStopModalOpen] = useState(false);
-  const [pendingProjectIdToStart, setPendingProjectIdToStart] = useState(null);
 
   // Sync state
   const [settings, setSettings] = useState(getSettings());
@@ -89,8 +85,30 @@ export default function App() {
     }
   };
 
-  // Timer controls
+  // Timer controls - direct start & stop without popups
   const handleStartTimer = (projectId) => {
+    // If another timer is running, finish and save it first
+    if (activeTimer) {
+      if (activeTimer.projectId === projectId) return;
+
+      const endTime = new Date();
+      const startTime = new Date(activeTimer.startTime);
+      const durationMinutes = Math.max(1, Math.round((endTime.getTime() - startTime.getTime()) / 60000));
+
+      const prevEntry = {
+        projectId: activeTimer.projectId,
+        startTime: activeTimer.startTime,
+        endTime: endTime.toISOString(),
+        durationMinutes,
+        manual: false,
+        note: activeTimer.note || '',
+        createdAt: new Date().toISOString()
+      };
+
+      const updatedEntries = addTimeEntry(prevEntry);
+      setEntries(updatedEntries);
+    }
+
     const newTimer = {
       projectId,
       startTime: new Date().toISOString(),
@@ -98,29 +116,13 @@ export default function App() {
     };
     saveActiveTimer(newTimer);
     setActiveTimer(newTimer);
-  };
 
-  const handleRequestStartTimer = (projectId) => {
-    if (activeTimer) {
-      if (activeTimer.projectId === projectId) {
-        // Already running on this project
-        return;
-      }
-      // If another project is running, open the finish modal for current timer first
-      setPendingProjectIdToStart(projectId);
-      setIsStopModalOpen(true);
-      return;
+    if (settings.githubToken && settings.githubRepo && navigator.onLine) {
+      triggerSync(false);
     }
-
-    handleStartTimer(projectId);
   };
 
-  const handleRequestStopTimer = () => {
-    if (!activeTimer) return;
-    setIsStopModalOpen(true);
-  };
-
-  const handleConfirmStopTimer = (finalNote = '') => {
+  const handleStopTimer = () => {
     if (!activeTimer) return;
 
     const endTime = new Date();
@@ -133,37 +135,18 @@ export default function App() {
       endTime: endTime.toISOString(),
       durationMinutes,
       manual: false,
-      note: finalNote || activeTimer.note || ''
+      note: activeTimer.note || '',
+      createdAt: new Date().toISOString()
     };
 
     const updatedEntries = addTimeEntry(newEntry);
     setEntries(updatedEntries);
     saveActiveTimer(null);
     setActiveTimer(null);
-    setIsStopModalOpen(false);
-
-    // If user wanted to switch to another project
-    if (pendingProjectIdToStart) {
-      const nextProjId = pendingProjectIdToStart;
-      setPendingProjectIdToStart(null);
-      handleStartTimer(nextProjId);
-    }
 
     // Auto sync after completing a session if online
     if (settings.githubToken && settings.githubRepo && navigator.onLine) {
       triggerSync(false);
-    }
-  };
-
-  const handleDiscardTimer = () => {
-    saveActiveTimer(null);
-    setActiveTimer(null);
-    setIsStopModalOpen(false);
-
-    if (pendingProjectIdToStart) {
-      const nextProjId = pendingProjectIdToStart;
-      setPendingProjectIdToStart(null);
-      handleStartTimer(nextProjId);
     }
   };
 
@@ -207,6 +190,16 @@ export default function App() {
     }
   };
 
+  const handleUpdateEntryNote = (entryId, newNote) => {
+    const entry = entries.find(e => e.id === entryId);
+    if (!entry || (entry.note || '') === (newNote || '')) return;
+    const updated = updateTimeEntry({ ...entry, note: newNote });
+    setEntries(updated);
+    if (settings.githubToken && settings.githubRepo && navigator.onLine) {
+      triggerSync(false);
+    }
+  };
+
   const handleDeleteEntry = (entryId) => {
     if (!window.confirm('آیا از حذف این رکورد زمانی اطمینان دارید؟')) return;
     const updated = deleteTimeEntry(entryId);
@@ -215,8 +208,6 @@ export default function App() {
       triggerSync(false);
     }
   };
-
-  const activeProject = projects.find(p => p.id === activeTimer?.projectId);
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100">
@@ -231,20 +222,20 @@ export default function App() {
         settings={settings}
         activeTimer={activeTimer}
         projects={projects}
-        onRequestStopTimer={handleRequestStopTimer}
+        onRequestStopTimer={handleStopTimer}
       />
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-6">
         
-        {/* Tab 1: Projects View (No more clunky top box!) */}
+        {/* Tab 1: Projects View */}
         {activeTab === 'projects' && (
           <ProjectCards
             projects={projects}
             entries={entries}
             activeTimer={activeTimer}
-            onStartTimer={handleRequestStartTimer}
-            onRequestStopTimer={handleRequestStopTimer}
+            onStartTimer={handleStartTimer}
+            onRequestStopTimer={handleStopTimer}
             onOpenManualEntry={handleOpenManualEntry}
             onEditProject={(proj) => {
               setProjectToEdit(proj);
@@ -264,6 +255,7 @@ export default function App() {
             projects={projects}
             entries={entries}
             onDeleteEntry={handleDeleteEntry}
+            onUpdateEntryNote={handleUpdateEntryNote}
           />
         )}
 
@@ -298,19 +290,6 @@ export default function App() {
         projects={projects}
         defaultProjectId={manualEntryProjectId || projects[0]?.id}
         onSaveEntry={handleSaveManualEntry}
-      />
-
-      {/* Stop Timer & Add Note Modal */}
-      <StopTimerModal
-        isOpen={isStopModalOpen}
-        onClose={() => {
-          setIsStopModalOpen(false);
-          setPendingProjectIdToStart(null);
-        }}
-        activeTimer={activeTimer}
-        project={activeProject}
-        onConfirmSave={handleConfirmStopTimer}
-        onDiscard={handleDiscardTimer}
       />
 
       {/* Footer */}
