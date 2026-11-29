@@ -88,6 +88,16 @@ export function formatJalaliFull(date = new Date()) {
 /**
  * Format seconds into HH:MM:SS or MM:SS
  */
+export function formatTimeOnly(date = new Date()) {
+  const d = date instanceof Date ? date : new Date(date);
+  const h = String(d.getHours()).padStart(2, '0');
+  const m = String(d.getMinutes()).padStart(2, '0');
+  return toPersianDigits(`${h}:${m}`);
+}
+
+/**
+ * Format seconds into HH:MM:SS or MM:SS
+ */
 export function formatTimer(totalSeconds) {
   const s = Math.floor(totalSeconds % 60);
   const m = Math.floor((totalSeconds / 60) % 60);

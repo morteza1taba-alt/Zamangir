@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Clock, 
   RotateCw, 
@@ -6,9 +6,10 @@ import {
   BarChart3, 
   Settings, 
   CheckCircle2, 
-  AlertCircle 
+  AlertCircle,
+  Square 
 } from 'lucide-react';
-import { formatJalaliFull, toPersianDigits } from '../utils/jalali';
+import { formatJalaliFull, formatTimer, toPersianDigits } from '../utils/jalali';
 
 export default function Header({ 
   activeTab, 
@@ -16,9 +17,33 @@ export default function Header({
   onSync, 
   isSyncing, 
   syncStatus, 
-  settings 
+  settings,
+  activeTimer,
+  projects,
+  onRequestStopTimer
 }) {
   const todayStr = formatJalaliFull(new Date());
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+
+  // Live timer interval for active timer in header
+  useEffect(() => {
+    if (!activeTimer) {
+      setElapsedSeconds(0);
+      return;
+    }
+
+    const update = () => {
+      const now = Date.now();
+      const start = new Date(activeTimer.startTime).getTime();
+      setElapsedSeconds(Math.max(0, Math.floor((now - start) / 1000)));
+    };
+
+    update();
+    const interval = setInterval(update, 1000);
+    return () => clearInterval(interval);
+  }, [activeTimer]);
+
+  const activeProject = projects?.find(p => p.id === activeTimer?.projectId);
 
   const getSyncBadge = () => {
     if (isSyncing) {
@@ -52,7 +77,7 @@ export default function Header({
           
           {/* Brand & Date */}
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-500/20 flex-shrink-0">
               <Clock className="w-5 h-5 text-white stroke-[2.5]" />
             </div>
             <div>
@@ -63,6 +88,39 @@ export default function Header({
               <p className="text-xs text-slate-400">{todayStr}</p>
             </div>
           </div>
+
+          {/* Active Timer mini-widget (visible anywhere across the app) */}
+          {activeTimer && activeProject && (
+            <div className="flex items-center gap-2 sm:gap-3 bg-slate-800/90 border border-emerald-500/30 rounded-xl px-2.5 sm:px-3 py-1.5 shadow-md shadow-emerald-500/10">
+              <span className="relative flex h-2.5 w-2.5 flex-shrink-0">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+              </span>
+              
+              <div className="hidden xs:flex items-center gap-1.5 max-w-[110px] sm:max-w-[160px] truncate">
+                <span 
+                  className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                  style={{ backgroundColor: activeProject.color || '#10b981' }}
+                />
+                <span className="text-xs font-semibold text-slate-200 truncate">
+                  {activeProject.title}
+                </span>
+              </div>
+
+              <span className="font-mono text-xs sm:text-sm font-bold text-emerald-400">
+                {toPersianDigits(formatTimer(elapsedSeconds))}
+              </span>
+
+              <button
+                onClick={onRequestStopTimer}
+                title="پایان و ثبت زمان کار"
+                className="flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-medium transition-all active:scale-95"
+              >
+                <Square className="w-2.5 h-2.5 fill-current" />
+                <span className="hidden sm:inline">پایان</span>
+              </button>
+            </div>
+          )}
 
           {/* Quick Sync Button */}
           <div className="flex items-center gap-2">
@@ -89,7 +147,7 @@ export default function Header({
             }`}
           >
             <FolderKanban className="w-4 h-4" />
-            <span>پروژه‌ها و تایمر</span>
+            <span>پروژه‌ها</span>
           </button>
 
           <button
