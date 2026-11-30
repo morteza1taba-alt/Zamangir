@@ -164,11 +164,17 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
     rangeTitle = r.title;
   }
 
-  // Filter entries in range
-  const filteredEntries = entries.filter((e) => {
-    const t = new Date(e.startTime || e.createdAt).getTime();
-    return t >= rangeStart.getTime() && t <= rangeEnd.getTime();
-  });
+  // Filter entries in range & sort newest first
+  const filteredEntries = entries
+    .filter((e) => {
+      const t = new Date(e.startTime || e.createdAt).getTime();
+      return t >= rangeStart.getTime() && t <= rangeEnd.getTime();
+    })
+    .sort((a, b) => {
+      const timeA = new Date((!a.manual && a.endTime) || a.startTime || a.createdAt || 0).getTime();
+      const timeB = new Date((!b.manual && b.endTime) || b.startTime || b.createdAt || 0).getTime();
+      return timeB - timeA;
+    });
 
   // Calculate project breakdown
   const projectMap = new Map();

@@ -147,7 +147,14 @@ export function getStoredEntries() {
     const raw = localStorage.getItem(STORAGE_KEYS.ENTRIES);
     if (!raw) return [];
     const entries = JSON.parse(raw);
-    return Array.isArray(entries) ? entries.filter(e => !e.isDeleted) : [];
+    if (!Array.isArray(entries)) return [];
+    return entries
+      .filter(e => !e.isDeleted)
+      .sort((a, b) => {
+        const timeA = new Date((!a.manual && a.endTime) || a.startTime || a.createdAt || 0).getTime();
+        const timeB = new Date((!b.manual && b.endTime) || b.startTime || b.createdAt || 0).getTime();
+        return timeB - timeA;
+      });
   } catch (err) {
     console.error('Error reading entries:', err);
     return [];
