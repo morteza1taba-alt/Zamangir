@@ -442,9 +442,18 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
           <div className="space-y-3.5">
             {projectBreakdown.map((item) => {
               const hasTarget = item.targetMinutes !== null;
-              const barWidth = hasTarget && item.targetMinutes > 0
-                ? Math.min(100, item.targetPercentage)
+              const hasPositiveTarget = hasTarget && item.targetMinutes > 0;
+              const scaleMax = hasPositiveTarget
+                ? Math.max(item.minutes, item.targetMinutes)
+                : 0;
+              const barWidth = hasPositiveTarget
+                ? Math.round((item.minutes / scaleMax) * 100)
+                : hasTarget
+                ? (item.minutes > 0 ? 100 : 0)
                 : item.percentage;
+              const targetPos = hasPositiveTarget
+                ? Math.round((item.targetMinutes / scaleMax) * 100)
+                : 0;
 
               return (
                 <div key={item.projId} className="space-y-1.5">
@@ -460,8 +469,8 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
                       <span className="font-semibold text-slate-200">{formatMinutesHuman(item.minutes)}</span>
                       {hasTarget ? (
                         <>
-                          <span className="text-slate-500">/</span>
-                          <span className="text-slate-300">
+                          <span className="text-slate-500">از</span>
+                          <span className="text-amber-300/90 font-medium">
                             {formatMinutesHuman(item.targetMinutes)} مورد نیاز
                           </span>
                           {item.targetPercentage !== null && (
@@ -470,7 +479,7 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
                                 item.targetPercentage >= 100 ? 'text-emerald-400' : 'text-amber-400/90'
                               }`}
                             >
-                              ({toPersianDigits(item.targetPercentage)}٪ هدف)
+                              ({toPersianDigits(item.targetPercentage)}٪)
                             </span>
                           )}
                           {item.percentage > 0 && (
@@ -486,14 +495,27 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
                   </div>
 
                   {/* Progress track */}
-                  <div className="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div className="w-full h-3 bg-slate-800 rounded-full overflow-hidden relative">
+                    {hasPositiveTarget && (
+                      <div
+                        className="absolute inset-y-0 right-0 bg-slate-700/50 pointer-events-none"
+                        style={{ width: `${targetPos}%` }}
+                      />
+                    )}
                     <div 
-                      className="h-full rounded-full transition-all duration-500"
+                      className="h-full rounded-full transition-all duration-500 relative z-[1]"
                       style={{ 
                         width: `${barWidth}%`,
                         backgroundColor: item.color 
                       }}
                     />
+                    {hasPositiveTarget && targetPos < 100 && (
+                      <div
+                        className="absolute inset-y-0 w-0.5 bg-amber-300 shadow-[0_0_6px_rgba(252,211,77,0.8)] z-10 pointer-events-none"
+                        style={{ right: `${targetPos}%` }}
+                        title={`مقدار مورد نیاز: ${formatMinutesHuman(item.targetMinutes)}`}
+                      />
+                    )}
                   </div>
                 </div>
               );
