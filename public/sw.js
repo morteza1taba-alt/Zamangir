@@ -1,5 +1,5 @@
 // Network-First Service Worker for Zamangir
-const CACHE_NAME = 'zamangir-v12';
+const CACHE_NAME = 'zamangir-v13';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

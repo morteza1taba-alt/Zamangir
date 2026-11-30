@@ -273,13 +273,23 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
     const dEnd = new Date(dayInfo.date);
     dEnd.setHours(23, 59, 59, 999);
 
-    const dayTotal = filteredEntries.reduce((sum, e) => {
+    const byProject = {};
+    let dayTotal = 0;
+    filteredEntries.forEach((e) => {
       const et = new Date(e.startTime || e.createdAt).getTime();
       if (et >= dStart.getTime() && et <= dEnd.getTime()) {
-        return sum + (Number(e.durationMinutes) || 0);
+        const mins = Number(e.durationMinutes) || 0;
+        dayTotal += mins;
+        byProject[e.projectId] = (byProject[e.projectId] || 0) + mins;
       }
-      return sum;
-    }, 0);
+    });
+
+    const segments = Object.entries(byProject)
+      .map(([projId, mins]) => {
+        const proj = projectMap.get(projId) || { title: 'پروژه حذف‌شده', color: '#64748b' };
+        return { projId, title: proj.title, color: proj.color, minutes: mins };
+      })
+      .sort((a, b) => b.minutes - a.minutes);
 
     const dayTarget = projects.reduce((sum, p) => {
       const t = getTargetMinutesForPeriod(p, 'daily', dayInfo.date);
@@ -289,6 +299,7 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
     return {
       ...dayInfo,
       minutes: dayTotal,
+      segments,
       targetMinutes: dayTarget
     };
   }) : [];
@@ -442,10 +453,10 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
               return (
                 <div key={i} className="flex flex-col items-center gap-2 h-full justify-end group">
                   <span className="text-[10px] text-slate-400 font-mono opacity-0 group-hover:opacity-100 transition-opacity text-center leading-tight">
-                    {formatMinutesHuman(day.minutes)}
+                    مجموع: {formatMinutesHuman(day.minutes)}
                     {day.targetMinutes > 0 && (
                       <span className="block text-[9px] text-slate-500">
-                        هدف: {formatMinutesHuman(day.targetMinutes)}
+                        هدف کل: {formatMinutesHuman(day.targetMinutes)}
                       </span>
                     )}
                   </span>
@@ -454,13 +465,28 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
                       <div
                         className="absolute left-0 right-0 border-t border-dashed border-amber-400/70 pointer-events-none z-10"
                         style={{ bottom: `${targetHeightPercent}%` }}
-                        title={`زمان مورد نیاز: ${formatMinutesHuman(day.targetMinutes)}`}
+                        title={`زمان مورد نیاز کل: ${formatMinutesHuman(day.targetMinutes)}`}
                       />
                     )}
-                    <div 
-                      className="w-full bg-emerald-500/80 group-hover:bg-emerald-400 rounded-t-md transition-all duration-300"
-                      style={{ height: `${Math.max(4, heightPercent)}%` }}
-                    />
+                    {day.minutes > 0 ? (
+                      <div
+                        className="w-full rounded-t-md overflow-hidden flex flex-col-reverse transition-all duration-300"
+                        style={{ height: `${Math.max(4, heightPercent)}%` }}
+                      >
+                        {day.segments.map((seg) => (
+                          <div
+                            key={seg.projId}
+                            style={{
+                              height: `${(seg.minutes / day.minutes) * 100}%`,
+                              backgroundColor: seg.color
+                            }}
+                            title={`${seg.title}: ${formatMinutesHuman(seg.minutes)}`}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="w-full bg-slate-700/40 rounded-t-md" style={{ height: '4%' }} />
+                    )}
                   </div>
                   <span className="text-xs font-semibold text-slate-300">
                     {day.name}
