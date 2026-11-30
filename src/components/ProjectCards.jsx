@@ -7,7 +7,10 @@ import {
   Calendar, 
   Trash2, 
   Edit2,
-  PlusCircle
+  PlusCircle,
+  GripVertical,
+  ChevronRight,
+  ChevronLeft
 } from 'lucide-react';
 import { 
   formatMinutesHuman, 
@@ -68,9 +71,87 @@ export default function ProjectCards({
   onOpenManualEntry,
   onEditProject,
   onDeleteProject,
-  onOpenNewProjectModal
+  onOpenNewProjectModal,
+  onReorderProjects
 }) {
   const { start: todayStart, end: todayEnd } = getDayRange(new Date());
+
+  // Drag and drop state
+  const [draggedIndex, setDraggedIndex] = useState(null);
+  const [dragOverIndex, setDragOverIndex] = useState(null);
+
+  // Quick 1-click move button (works great on mobile and desktop)
+  const handleMove = (index, direction) => {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= projects.length) return;
+    const reordered = [...projects];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(targetIndex, 0, moved);
+    onReorderProjects?.(reordered);
+  };
+
+  // HTML5 Drag and Drop handlers (for desktop mouse)
+  const handleDragStart = (e, index) => {
+    setDraggedIndex(index);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', index.toString());
+  };
+
+  const handleDragOver = (e, index) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dragOverIndex !== index) {
+      setDragOverIndex(index);
+    }
+  };
+
+  const handleDragEnd = () => {
+    setDraggedIndex(null);
+    setDragOverIndex(null);
+  };
+
+  const handleDrop = (e, targetIndex) => {
+    e.preventDefault();
+    if (draggedIndex === null || draggedIndex === targetIndex) {
+      setDraggedIndex(null);
+      setDragOverIndex(null);
+      return;
+    }
+    const reordered = [...projects];
+    const [moved] = reordered.splice(draggedIndex, 1);
+    reordered.splice(targetIndex, 0, moved);
+    onReorderProjects?.(reordered);
+    setDraggedIndex(null);
+    setDragOverIndex(null);
+  };
+
+  // Touch drag handlers (for mobile touchscreens)
+  const handleTouchStart = (index) => {
+    setDraggedIndex(index);
+  };
+
+  const handleTouchMove = (e) => {
+    const touch = e.touches[0];
+    const el = document.elementFromPoint(touch.clientX, touch.clientY);
+    const cardEl = el?.closest('[data-project-index]');
+    if (cardEl) {
+      const idx = parseInt(cardEl.getAttribute('data-project-index'), 10);
+      if (!isNaN(idx) && idx !== dragOverIndex) {
+        setDragOverIndex(idx);
+      }
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (draggedIndex !== null && dragOverIndex !== null && draggedIndex !== dragOverIndex) {
+      const reordered = [...projects];
+      const [moved] = reordered.splice(draggedIndex, 1);
+      reordered.splice(dragOverIndex, 0, moved);
+      onReorderProjects?.(reordered);
+    }
+    setDraggedIndex(null);
+    setDragOverIndex(null);
+  };
 
   // Calculate today's minutes and total minutes for a project
   const getProjectStats = (projectId) => {
@@ -94,17 +175,26 @@ export default function ProjectCards({
   return (
     <div className="space-y-6">
       
-      {/* Projects Grid (No top header bar) */}
+      {/* Projects Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {projects.map((project) => {
+        {projects.map((project, index) => {
           const { todayMins, totalMins } = getProjectStats(project.id);
           const isCurrentActive = activeTimer?.projectId === project.id;
+          const isDragging = draggedIndex === index;
+          const isDragOver = dragOverIndex === index && draggedIndex !== index;
 
           return (
             <div
               key={project.id}
-              className={`group bg-slate-900 border rounded-2xl p-5 flex flex-col justify-between transition-all duration-300 relative overflow-hidden ${
-                isCurrentActive
+              data-project-index={index}
+              onDragOver={(e) => handleDragOver(e, index)}
+              onDrop={(e) => handleDrop(e, index)}
+              className={`group bg-slate-900 border rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 relative overflow-hidden ${
+                isDragging
+                  ? 'opacity-40 scale-95 border-emerald-500/50 shadow-inner'
+                  : isDragOver
+                  ? 'border-emerald-400 ring-2 ring-emerald-400/50 scale-[1.02] shadow-xl bg-slate-800/90'
+                  : isCurrentActive
                   ? 'border-emerald-500 ring-2 ring-emerald-500/30 shadow-lg shadow-emerald-500/10'
                   : 'border-slate-800 hover:border-slate-700 hover:bg-slate-900/90'
               }`}
@@ -118,28 +208,69 @@ export default function ProjectCards({
               {/* Card Header & Description */}
               <div>
                 <div className="flex items-start justify-between gap-2 mb-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
                     <span 
                       className="w-3.5 h-3.5 rounded-full shadow-sm flex-shrink-0"
                       style={{ backgroundColor: project.color || '#10b981' }}
                     />
-                    <h3 className="font-bold text-slate-100 text-base group-hover:text-emerald-400 transition-colors">
+                    <h3 className="font-bold text-slate-100 text-base group-hover:text-emerald-400 transition-colors truncate">
                       {project.title}
                     </h3>
                   </div>
 
-                  {/* Actions */}
-                  <div className="flex items-center gap-1 opacity-70 group-hover:opacity-100 transition-opacity">
+                  {/* Actions & Reordering Controls */}
+                  <div className="flex items-center gap-0.5 opacity-70 group-hover:opacity-100 transition-opacity shrink-0">
+                    {/* Move right (earlier in list) */}
                     <button
+                      type="button"
+                      onClick={() => handleMove(index, -1)}
+                      disabled={index === 0}
+                      className="p-1 text-slate-400 hover:text-emerald-400 hover:bg-slate-800 disabled:opacity-20 disabled:hover:text-slate-400 disabled:hover:bg-transparent rounded-lg transition-colors"
+                      title="انتقال به قبلی"
+                    >
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+
+                    {/* Move left (later in list) */}
+                    <button
+                      type="button"
+                      onClick={() => handleMove(index, 1)}
+                      disabled={index === projects.length - 1}
+                      className="p-1 text-slate-400 hover:text-emerald-400 hover:bg-slate-800 disabled:opacity-20 disabled:hover:text-slate-400 disabled:hover:bg-transparent rounded-lg transition-colors"
+                      title="انتقال به بعدی"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                    </button>
+
+                    {/* Drag Handle (desktop mouse drag & mobile touch drag) */}
+                    <div
+                      draggable
+                      onDragStart={(e) => handleDragStart(e, index)}
+                      onDragEnd={handleDragEnd}
+                      onTouchStart={() => handleTouchStart(index)}
+                      onTouchMove={handleTouchMove}
+                      onTouchEnd={handleTouchEnd}
+                      className="p-1 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg cursor-grab active:cursor-grabbing transition-colors touch-none"
+                      title="کشیدن و جابجایی کارت"
+                    >
+                      <GripVertical className="w-3.5 h-3.5" />
+                    </div>
+
+                    {/* Edit */}
+                    <button
+                      type="button"
                       onClick={() => onEditProject(project)}
-                      className="p-1.5 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-colors"
+                      className="p-1 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-colors"
                       title="ویرایش پروژه"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
+
+                    {/* Delete */}
                     <button
+                      type="button"
                       onClick={() => onDeleteProject(project.id)}
-                      className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors"
+                      className="p-1 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors"
                       title="حذف پروژه"
                     >
                       <Trash2 className="w-3.5 h-3.5" />

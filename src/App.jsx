@@ -11,6 +11,7 @@ import {
   getStoredEntries, 
   saveProject, 
   deleteProject, 
+  reorderProjects,
   addTimeEntry, 
   updateTimeEntry,
   deleteTimeEntry, 
@@ -165,6 +166,14 @@ export default function App() {
     }
   };
 
+  const handleReorderProjects = (reorderedProjects) => {
+    const updated = reorderProjects(reorderedProjects);
+    setProjects(updated);
+    if (settings.githubToken && settings.githubRepo && navigator.onLine) {
+      triggerSync(false);
+    }
+  };
+
   const handleDeleteProject = (projId) => {
     const proj = projects.find(p => p.id === projId);
     if (!window.confirm(`آیا از حذف پروژه «${proj?.title || ''}» اطمینان دارید؟`)) {
@@ -237,6 +246,7 @@ export default function App() {
             onStartTimer={handleStartTimer}
             onRequestStopTimer={handleStopTimer}
             onOpenManualEntry={handleOpenManualEntry}
+            onReorderProjects={handleReorderProjects}
             onEditProject={(proj) => {
               setProjectToEdit(proj);
               setIsProjectModalOpen(true);

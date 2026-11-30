@@ -19,6 +19,7 @@ const DEFAULT_PROJECTS = [
     title: 'برنامه‌نویسی و توسعه',
     color: '#10b981', // Emerald
     description: 'کارهای فنی و کدنویسی',
+    order: 0,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     isDeleted: false
@@ -28,6 +29,7 @@ const DEFAULT_PROJECTS = [
     title: 'مطالعه و یادگیری',
     color: '#3b82f6', // Blue
     description: 'کتاب، مقالات و دوره‌ها',
+    order: 1,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     isDeleted: false
@@ -37,6 +39,7 @@ const DEFAULT_PROJECTS = [
     title: 'کارهای عمومی و اداری',
     color: '#8b5cf6', // Violet
     description: 'جلسات، ایمیل‌ها و پیگیری‌ها',
+    order: 2,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     isDeleted: false
@@ -51,7 +54,10 @@ export function getStoredProjects() {
       return DEFAULT_PROJECTS;
     }
     const projects = JSON.parse(raw);
-    return Array.isArray(projects) ? projects.filter(p => !p.isDeleted) : [];
+    if (!Array.isArray(projects)) return DEFAULT_PROJECTS;
+    return projects
+      .filter(p => !p.isDeleted)
+      .sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999));
   } catch (err) {
     console.error('Error reading projects:', err);
     return DEFAULT_PROJECTS;
@@ -87,15 +93,37 @@ export function saveProject(project) {
       updatedAt: now
     };
   } else {
+    const maxOrder = all.reduce((max, p) => Math.max(max, p.order ?? -1), -1);
     all.push({
       ...project,
       id: project.id || generateId(),
+      order: maxOrder + 1,
       createdAt: now,
       updatedAt: now,
       isDeleted: false
     });
   }
   saveProjects(all);
+  return getStoredProjects();
+}
+
+export function reorderProjects(orderedProjects) {
+  const all = getAllProjectsWithDeleted();
+  const now = new Date().toISOString();
+
+  const orderMap = new Map();
+  orderedProjects.forEach((p, idx) => {
+    orderMap.set(p.id, idx);
+  });
+
+  const updatedAll = all.map(p => {
+    if (orderMap.has(p.id)) {
+      return { ...p, order: orderMap.get(p.id), updatedAt: now };
+    }
+    return p;
+  });
+
+  saveProjects(updatedAll);
   return getStoredProjects();
 }
 
