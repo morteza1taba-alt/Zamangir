@@ -4,6 +4,7 @@ import ProjectCards from './components/ProjectCards';
 import ReportsView from './components/ReportsView';
 import SettingsView from './components/SettingsView';
 import ProjectModal from './components/ProjectModal';
+import ProjectTargetModal from './components/ProjectTargetModal';
 import ManualEntryModal from './components/ManualEntryModal';
 
 import { 
@@ -31,6 +32,7 @@ export default function App() {
   // Modals
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
   const [projectToEdit, setProjectToEdit] = useState(null);
+  const [targetModalProject, setTargetModalProject] = useState(null);
   const [isManualEntryOpen, setIsManualEntryOpen] = useState(false);
   const [manualEntryProjectId, setManualEntryProjectId] = useState(null);
 
@@ -251,6 +253,9 @@ export default function App() {
               setProjectToEdit(proj);
               setIsProjectModalOpen(true);
             }}
+            onEditProjectTarget={(proj) => {
+              setTargetModalProject(proj);
+            }}
             onDeleteProject={handleDeleteProject}
             onOpenNewProjectModal={() => {
               setProjectToEdit(null);
@@ -289,6 +294,13 @@ export default function App() {
         }}
         onSave={handleSaveProject}
         projectToEdit={projectToEdit}
+      />
+
+      <ProjectTargetModal
+        isOpen={Boolean(targetModalProject)}
+        onClose={() => setTargetModalProject(null)}
+        onSave={handleSaveProject}
+        project={targetModalProject}
       />
 
       <ManualEntryModal

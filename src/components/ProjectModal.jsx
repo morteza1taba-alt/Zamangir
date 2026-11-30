@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Check } from 'lucide-react';
+import TimeTargetEditor, { parseTimeTarget, buildTimeTarget } from './TimeTargetEditor';
 
 const PRESET_COLORS = [
   '#10b981', // Emerald
@@ -18,16 +19,19 @@ export default function ProjectModal({ isOpen, onClose, onSave, projectToEdit })
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [color, setColor] = useState(PRESET_COLORS[0]);
+  const [targetState, setTargetState] = useState(() => parseTimeTarget(null));
 
   useEffect(() => {
     if (projectToEdit) {
       setTitle(projectToEdit.title || '');
       setDescription(projectToEdit.description || '');
       setColor(projectToEdit.color || PRESET_COLORS[0]);
+      setTargetState(parseTimeTarget(projectToEdit.timeTarget));
     } else {
       setTitle('');
       setDescription('');
       setColor(PRESET_COLORS[Math.floor(Math.random() * PRESET_COLORS.length)]);
+      setTargetState(parseTimeTarget(null));
     }
   }, [projectToEdit, isOpen]);
 
@@ -41,7 +45,8 @@ export default function ProjectModal({ isOpen, onClose, onSave, projectToEdit })
       id: projectToEdit ? projectToEdit.id : undefined,
       title: title.trim(),
       description: description.trim(),
-      color
+      color,
+      timeTarget: buildTimeTarget(targetState)
     });
     onClose();
   };
@@ -49,10 +54,10 @@ export default function ProjectModal({ isOpen, onClose, onSave, projectToEdit })
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
       <div 
-        className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[90vh]"
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-slate-800">
+        <div className="flex items-center justify-between p-4 border-b border-slate-800 shrink-0">
           <h3 className="font-bold text-slate-100 text-base">
             {projectToEdit ? 'ویرایش پروژه' : 'تعریف پروژه جدید'}
           </h3>
@@ -65,7 +70,7 @@ export default function ProjectModal({ isOpen, onClose, onSave, projectToEdit })
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
           <div>
             <label className="block text-xs font-semibold text-slate-300 mb-1.5">
               نام پروژه <span className="text-rose-400">*</span>
@@ -114,6 +119,14 @@ export default function ProjectModal({ isOpen, onClose, onSave, projectToEdit })
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Time Target / Required Time */}
+          <div className="pt-2 border-t border-slate-800/80">
+            <TimeTargetEditor
+              value={targetState}
+              onChange={setTargetState}
+            />
           </div>
 
           {/* Buttons */}

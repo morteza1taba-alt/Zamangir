@@ -10,7 +10,8 @@ import {
   PlusCircle,
   GripVertical,
   ChevronRight,
-  ChevronLeft
+  ChevronLeft,
+  Target
 } from 'lucide-react';
 import { 
   formatMinutesHuman, 
@@ -18,6 +19,7 @@ import {
   toPersianDigits, 
   getDayRange 
 } from '../utils/jalali';
+import { getTargetMinutesForPeriod, hasTimeTarget } from '../utils/targets';
 
 // Subcomponent for running timer inside the active project card
 function ActiveCardTimer({ startTime, onStop }) {
@@ -70,6 +72,7 @@ export default function ProjectCards({
   onRequestStopTimer,
   onOpenManualEntry,
   onEditProject,
+  onEditProjectTarget,
   onDeleteProject,
   onOpenNewProjectModal,
   onReorderProjects
@@ -179,6 +182,7 @@ export default function ProjectCards({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {projects.map((project, index) => {
           const { todayMins, totalMins } = getProjectStats(project.id);
+          const todayTarget = getTargetMinutesForPeriod(project, 'daily', new Date());
           const isCurrentActive = activeTimer?.projectId === project.id;
           const isDragging = draggedIndex === index;
           const isDragOver = dragOverIndex === index && draggedIndex !== index;
@@ -256,6 +260,20 @@ export default function ProjectCards({
                       <GripVertical className="w-3.5 h-3.5" />
                     </div>
 
+                    {/* Set/Edit Time Target */}
+                    <button
+                      type="button"
+                      onClick={() => onEditProjectTarget?.(project)}
+                      className={`p-1 rounded-lg transition-colors ${
+                        hasTimeTarget(project.timeTarget)
+                          ? 'text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10'
+                          : 'text-slate-400 hover:text-emerald-400 hover:bg-slate-800'
+                      }`}
+                      title="تنظیم زمان مورد نیاز"
+                    >
+                      <Target className="w-3.5 h-3.5" />
+                    </button>
+
                     {/* Edit */}
                     <button
                       type="button"
@@ -294,6 +312,11 @@ export default function ProjectCards({
                   </span>
                   <span className="font-semibold text-slate-200">
                     {formatMinutesHuman(todayMins)}
+                    {todayTarget !== null && (
+                      <span className="text-slate-500 font-normal mr-1">
+                        / {formatMinutesHuman(todayTarget)}
+                      </span>
+                    )}
                   </span>
                 </div>
 
@@ -306,6 +329,30 @@ export default function ProjectCards({
                     {formatMinutesHuman(totalMins)}
                   </span>
                 </div>
+
+                {/* Clickable Required Time / Target row */}
+                <button
+                  type="button"
+                  onClick={() => onEditProjectTarget?.(project)}
+                  className="w-full flex items-center justify-between text-xs py-1 px-2 -mx-2 rounded-lg hover:bg-slate-800/70 transition-colors group/target text-right"
+                  title="تنظیم یا ویرایش زمان مورد نیاز"
+                >
+                  <span className="text-slate-500 group-hover/target:text-slate-300 flex items-center gap-1.5 transition-colors">
+                    <Target className="w-3.5 h-3.5 text-amber-400/80" />
+                    <span>زمان مورد نیاز:</span>
+                  </span>
+                  {hasTimeTarget(project.timeTarget) ? (
+                    <span className="text-amber-300/90 group-hover/target:text-amber-200 font-medium">
+                      {project.timeTarget.type === 'daily' && `${formatMinutesHuman(todayTarget ?? 0)} (امروز)`}
+                      {project.timeTarget.type === 'weekly' && `${formatMinutesHuman(project.timeTarget.weeklyMinutes)} (هفتگی)`}
+                      {project.timeTarget.type === 'monthly' && `${formatMinutesHuman(project.timeTarget.monthlyMinutes)} (ماهانه)`}
+                    </span>
+                  ) : (
+                    <span className="text-emerald-400/80 group-hover/target:text-emerald-300 font-medium">
+                      + تعیین هدف
+                    </span>
+                  )}
+                </button>
 
                 {/* Bottom Card Controls: Active Timer or Start/Manual buttons */}
                 {isCurrentActive ? (

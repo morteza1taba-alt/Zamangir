@@ -18,6 +18,7 @@ import {
   getWeekRange,
   getMonthRange
 } from '../utils/jalali';
+import { getTargetMinutesForPeriod } from '../utils/targets';
 
 // Subcomponent for each log row with inline note editing
 function EntryLogRow({ entry, project, onDelete, onUpdateNote }) {
@@ -182,17 +183,41 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
     projectTotals[entry.projectId] = (projectTotals[entry.projectId] || 0) + mins;
   });
 
-  const projectBreakdown = Object.entries(projectTotals).map(([projId, mins]) => {
+  // Collect all project IDs that either have logged time or have a positive target for this period
+  const breakdownIds = new Set(Object.keys(projectTotals));
+  let totalTargetMinutes = 0;
+
+  projects.forEach((p) => {
+    const t = getTargetMinutesForPeriod(p, period, currentDate);
+    if (t !== null && t > 0) {
+      totalTargetMinutes += t;
+      breakdownIds.add(p.id);
+    }
+  });
+
+  const activeProjectsCount = Object.keys(projectTotals).length;
+
+  const projectBreakdown = Array.from(breakdownIds).map((projId) => {
+    const mins = projectTotals[projId] || 0;
     const proj = projectMap.get(projId) || { title: 'پروژه حذف‌شده', color: '#64748b' };
+    const targetMinutes = projectMap.has(projId)
+      ? getTargetMinutesForPeriod(proj, period, currentDate)
+      : null;
     const percentage = totalPeriodMinutes > 0 ? Math.round((mins / totalPeriodMinutes) * 100) : 0;
+    const targetPercentage = targetMinutes !== null && targetMinutes > 0
+      ? Math.round((mins / targetMinutes) * 100)
+      : null;
+
     return {
       projId,
       title: proj.title,
       color: proj.color,
       minutes: mins,
-      percentage
+      percentage,
+      targetMinutes,
+      targetPercentage
     };
-  }).sort((a, b) => b.minutes - a.minutes);
+  }).sort((a, b) => b.minutes - a.minutes || (b.targetMinutes || 0) - (a.targetMinutes || 0));
 
   // Weekly daily breakdown
   const weeklyDailyMinutes = weekDaysInfo ? weekDaysInfo.map((dayInfo) => {
@@ -209,13 +234,21 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
       return sum;
     }, 0);
 
+    const dayTarget = projects.reduce((sum, p) => {
+      const t = getTargetMinutesForPeriod(p, 'daily', dayInfo.date);
+      return sum + (t || 0);
+    }, 0);
+
     return {
       ...dayInfo,
-      minutes: dayTotal
+      minutes: dayTotal,
+      targetMinutes: dayTarget
     };
   }) : [];
 
-  const maxDayMinutes = weekDaysInfo ? Math.max(...weeklyDailyMinutes.map(d => d.minutes), 60) : 60;
+  const maxDayMinutes = weekDaysInfo
+    ? Math.max(...weeklyDailyMinutes.map(d => Math.max(d.minutes, d.targetMinutes || 0)), 60)
+    : 60;
 
   return (
     <div className="space-y-6">
@@ -307,6 +340,11 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
           </div>
           <p className="text-xs text-slate-500 mt-1">
             معادل {formatHoursDecimal(totalPeriodMinutes)}
+            {totalTargetMinutes > 0 && (
+              <span className="mr-1.5 text-slate-400">
+                • هدف: {formatMinutesHuman(totalTargetMinutes)} ({toPersianDigits(Math.round((totalPeriodMinutes / totalTargetMinutes) * 100))}٪)
+              </span>
+            )}
           </p>
         </div>
 
@@ -333,7 +371,7 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
             </div>
           </div>
           <div className="text-2xl font-black text-slate-100 tracking-tight">
-            {toPersianDigits(projectBreakdown.length)} <span className="text-sm font-normal text-slate-400">پروژه</span>
+            {toPersianDigits(activeProjectsCount)} <span className="text-sm font-normal text-slate-400">پروژه</span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
             دارای زمان ثبت‌شده
@@ -351,12 +389,27 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
           <div className="grid grid-cols-7 gap-2 pt-6 pb-2 items-end min-h-[160px]">
             {weeklyDailyMinutes.map((day, i) => {
               const heightPercent = maxDayMinutes > 0 ? Math.min(100, Math.round((day.minutes / maxDayMinutes) * 100)) : 0;
+              const targetHeightPercent = day.targetMinutes > 0 && maxDayMinutes > 0
+                ? Math.min(100, Math.round((day.targetMinutes / maxDayMinutes) * 100))
+                : 0;
               return (
                 <div key={i} className="flex flex-col items-center gap-2 h-full justify-end group">
-                  <span className="text-[10px] text-slate-400 font-mono opacity-0 group-hover:opacity-100 transition-opacity">
+                  <span className="text-[10px] text-slate-400 font-mono opacity-0 group-hover:opacity-100 transition-opacity text-center leading-tight">
                     {formatMinutesHuman(day.minutes)}
+                    {day.targetMinutes > 0 && (
+                      <span className="block text-[9px] text-slate-500">
+                        هدف: {formatMinutesHuman(day.targetMinutes)}
+                      </span>
+                    )}
                   </span>
                   <div className="w-full max-w-[36px] bg-slate-800/70 rounded-t-lg h-28 relative flex items-end justify-center p-1">
+                    {targetHeightPercent > 0 && (
+                      <div
+                        className="absolute left-0 right-0 border-t border-dashed border-amber-400/70 pointer-events-none z-10"
+                        style={{ bottom: `${targetHeightPercent}%` }}
+                        title={`زمان مورد نیاز: ${formatMinutesHuman(day.targetMinutes)}`}
+                      />
+                    )}
                     <div 
                       className="w-full bg-emerald-500/80 group-hover:bg-emerald-400 rounded-t-md transition-all duration-300"
                       style={{ height: `${Math.max(4, heightPercent)}%` }}
@@ -378,7 +431,7 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
       {/* Project Breakdown Progress Bars */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
         <h3 className="font-bold text-slate-200 text-sm mb-4">
-          سهم هر پروژه از کل زمان این دوره
+          سهم و عملکرد هر پروژه در این دوره
         </h3>
 
         {projectBreakdown.length === 0 ? (
@@ -387,34 +440,64 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
           </p>
         ) : (
           <div className="space-y-3.5">
-            {projectBreakdown.map((item) => (
-              <div key={item.projId} className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2">
-                    <span 
-                      className="w-3 h-3 rounded-full" 
-                      style={{ backgroundColor: item.color }}
-                    />
-                    <span className="font-medium text-slate-200">{item.title}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-slate-400">
-                    <span className="font-semibold text-slate-200">{formatMinutesHuman(item.minutes)}</span>
-                    <span>({toPersianDigits(item.percentage)}٪)</span>
-                  </div>
-                </div>
+            {projectBreakdown.map((item) => {
+              const hasTarget = item.targetMinutes !== null;
+              const barWidth = hasTarget && item.targetMinutes > 0
+                ? Math.min(100, item.targetPercentage)
+                : item.percentage;
 
-                {/* Progress track */}
-                <div className="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
-                  <div 
-                    className="h-full rounded-full transition-all duration-500"
-                    style={{ 
-                      width: `${item.percentage}%`,
-                      backgroundColor: item.color 
-                    }}
-                  />
+              return (
+                <div key={item.projId} className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-xs flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <span 
+                        className="w-3 h-3 rounded-full shrink-0" 
+                        style={{ backgroundColor: item.color }}
+                      />
+                      <span className="font-medium text-slate-200">{item.title}</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-slate-400">
+                      <span className="font-semibold text-slate-200">{formatMinutesHuman(item.minutes)}</span>
+                      {hasTarget ? (
+                        <>
+                          <span className="text-slate-500">/</span>
+                          <span className="text-slate-300">
+                            {formatMinutesHuman(item.targetMinutes)} مورد نیاز
+                          </span>
+                          {item.targetPercentage !== null && (
+                            <span
+                              className={`font-semibold ${
+                                item.targetPercentage >= 100 ? 'text-emerald-400' : 'text-amber-400/90'
+                              }`}
+                            >
+                              ({toPersianDigits(item.targetPercentage)}٪ هدف)
+                            </span>
+                          )}
+                          {item.percentage > 0 && (
+                            <span className="text-[11px] text-slate-500 hidden sm:inline">
+                              • سهم کل {toPersianDigits(item.percentage)}٪
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span>({toPersianDigits(item.percentage)}٪)</span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Progress track */}
+                  <div className="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                    <div 
+                      className="h-full rounded-full transition-all duration-500"
+                      style={{ 
+                        width: `${barWidth}%`,
+                        backgroundColor: item.color 
+                      }}
+                    />
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
