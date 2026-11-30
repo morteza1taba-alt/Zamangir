@@ -130,6 +130,7 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
   const [period, setPeriod] = useState('daily'); // 'daily' | 'weekly' | 'monthly'
   const [currentDate, setCurrentDate] = useState(new Date());
   const [sortOrder, setSortOrder] = useState('desc'); // 'desc' | 'asc'
+  const [weeklyChartProjectId, setWeeklyChartProjectId] = useState('all');
   const [editingOverrideProjId, setEditingOverrideProjId] = useState(null);
   const [ovHours, setOvHours] = useState('0');
   const [ovMinutes, setOvMinutes] = useState('0');
@@ -267,6 +268,7 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
   }).sort((a, b) => b.minutes - a.minutes || (b.targetMinutes || 0) - (a.targetMinutes || 0));
 
   // Weekly daily breakdown
+  const selectedChartProject = weeklyChartProjectId !== 'all' ? projectMap.get(weeklyChartProjectId) : null;
   const weeklyDailyMinutes = weekDaysInfo ? weekDaysInfo.map((dayInfo) => {
     const dStart = new Date(dayInfo.date);
     dStart.setHours(0, 0, 0, 0);
@@ -276,6 +278,7 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
     const byProject = {};
     let dayTotal = 0;
     filteredEntries.forEach((e) => {
+      if (selectedChartProject && e.projectId !== selectedChartProject.id) return;
       const et = new Date(e.startTime || e.createdAt).getTime();
       if (et >= dStart.getTime() && et <= dEnd.getTime()) {
         const mins = Number(e.durationMinutes) || 0;
@@ -291,10 +294,10 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
       })
       .sort((a, b) => b.minutes - a.minutes);
 
-    const dayTarget = projects.reduce((sum, p) => {
-      const t = getTargetMinutesForPeriod(p, 'daily', dayInfo.date);
-      return sum + (t || 0);
-    }, 0);
+    // Only show daily target line when a specific project is selected
+    const dayTarget = selectedChartProject
+      ? (getTargetMinutesForPeriod(selectedChartProject, 'daily', dayInfo.date) || 0)
+      : 0;
 
     return {
       ...dayInfo,
@@ -398,11 +401,6 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
           </div>
           <p className="text-xs text-slate-500 mt-1">
             معادل {formatHoursDecimal(totalPeriodMinutes)}
-            {totalTargetMinutes > 0 && (
-              <span className="mr-1.5 text-slate-400">
-                • هدف: {formatMinutesHuman(totalTargetMinutes)} ({toPersianDigits(Math.round((totalPeriodMinutes / totalTargetMinutes) * 100))}٪)
-              </span>
-            )}
           </p>
         </div>
 
@@ -441,9 +439,23 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
       {/* Weekly Chart (if weekly view) */}
       {period === 'weekly' && weekDaysInfo && (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
-          <h3 className="font-bold text-slate-200 text-sm mb-4">
-            توزیع زمان در روزهای هفته (شنبه تا جمعه)
-          </h3>
+          <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
+            <h3 className="font-bold text-slate-200 text-sm">
+              توزیع زمان در روزهای هفته (شنبه تا جمعه)
+            </h3>
+            <select
+              value={weeklyChartProjectId}
+              onChange={(e) => setWeeklyChartProjectId(e.target.value)}
+              className="bg-slate-800 text-slate-200 text-xs rounded-xl px-3 py-1.5 border border-slate-700 focus:outline-none focus:border-emerald-500"
+            >
+              <option value="all">همه پروژه‌ها</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="grid grid-cols-7 gap-2 pt-6 pb-2 items-end min-h-[160px]">
             {weeklyDailyMinutes.map((day, i) => {
               const heightPercent = maxDayMinutes > 0 ? Math.min(100, Math.round((day.minutes / maxDayMinutes) * 100)) : 0;
@@ -453,10 +465,10 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
               return (
                 <div key={i} className="flex flex-col items-center gap-2 h-full justify-end group">
                   <span className="text-[10px] text-slate-400 font-mono opacity-0 group-hover:opacity-100 transition-opacity text-center leading-tight">
-                    مجموع: {formatMinutesHuman(day.minutes)}
+                    {selectedChartProject ? '' : 'مجموع: '}{formatMinutesHuman(day.minutes)}
                     {day.targetMinutes > 0 && (
-                      <span className="block text-[9px] text-slate-500">
-                        هدف کل: {formatMinutesHuman(day.targetMinutes)}
+                      <span className="block text-[9px] text-amber-300/90">
+                        هدف: {formatMinutesHuman(day.targetMinutes)}
                       </span>
                     )}
                   </span>
