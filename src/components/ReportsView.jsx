@@ -7,7 +7,8 @@ import {
   Trash2, 
   Layers, 
   TrendingUp,
-  ArrowUpDown 
+  ArrowUpDown,
+  CalendarOff 
 } from 'lucide-react';
 import { 
   formatJalaliFull, 
@@ -15,12 +16,14 @@ import {
   formatHoursDecimal, 
   formatTimeOnly,
   getEntryTimestamp,
+  getJalaliDateString,
   toPersianDigits,
+  toEnglishDigits,
   getDayRange,
   getWeekRange,
   getMonthRange
 } from '../utils/jalali';
-import { getTargetMinutesForPeriod } from '../utils/targets';
+import { getTargetMinutesForPeriod, getDailyOverride } from '../utils/targets';
 
 // Subcomponent for each log row with inline note editing
 function EntryLogRow({ entry, project, onDelete, onUpdateNote }) {
@@ -123,10 +126,13 @@ function EntryLogRow({ entry, project, onDelete, onUpdateNote }) {
   );
 }
 
-export default function ReportsView({ projects, entries, onDeleteEntry, onUpdateEntryNote }) {
+export default function ReportsView({ projects, entries, onDeleteEntry, onUpdateEntryNote, onSaveProject }) {
   const [period, setPeriod] = useState('daily'); // 'daily' | 'weekly' | 'monthly'
   const [currentDate, setCurrentDate] = useState(new Date());
   const [sortOrder, setSortOrder] = useState('desc'); // 'desc' | 'asc'
+  const [editingOverrideProjId, setEditingOverrideProjId] = useState(null);
+  const [ovHours, setOvHours] = useState('0');
+  const [ovMinutes, setOvMinutes] = useState('0');
 
   // Date Navigation
   const navigateDate = (direction) => {
@@ -192,14 +198,44 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
     projectTotals[entry.projectId] = (projectTotals[entry.projectId] || 0) + mins;
   });
 
-  // Collect all project IDs that either have logged time or have a positive target for this period
+  const currentDateKey = getJalaliDateString(currentDate);
+
+  const openOverrideEditor = (projId, currentTargetMins) => {
+    if (editingOverrideProjId === projId) {
+      setEditingOverrideProjId(null);
+      return;
+    }
+    const mins = Math.max(0, Number(currentTargetMins) || 0);
+    setOvHours(String(Math.floor(mins / 60)));
+    setOvMinutes(String(mins % 60));
+    setEditingOverrideProjId(projId);
+  };
+
+  const applyDailyOverride = (projId, minutesOrNull) => {
+    const proj = projectMap.get(projId);
+    if (!proj || !onSaveProject) return;
+    const nextOverrides = { ...(proj.targetOverrides || {}) };
+    if (minutesOrNull === null) {
+      delete nextOverrides[currentDateKey];
+    } else {
+      nextOverrides[currentDateKey] = Math.max(0, Number(minutesOrNull) || 0);
+    }
+    onSaveProject({
+      id: projId,
+      targetOverrides: nextOverrides
+    });
+    setEditingOverrideProjId(null);
+  };
+
+  // Collect all project IDs that either have logged time, a positive target, or a daily override for this day
   const breakdownIds = new Set(Object.keys(projectTotals));
   let totalTargetMinutes = 0;
 
   projects.forEach((p) => {
     const t = getTargetMinutesForPeriod(p, period, currentDate);
-    if (t !== null && t > 0) {
-      totalTargetMinutes += t;
+    const hasOv = period === 'daily' && getDailyOverride(p, currentDate) !== null;
+    if ((t !== null && t > 0) || hasOv) {
+      if (t !== null && t > 0) totalTargetMinutes += t;
       breakdownIds.add(p.id);
     }
   });
@@ -212,6 +248,7 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
     const targetMinutes = projectMap.has(projId)
       ? getTargetMinutesForPeriod(proj, period, currentDate)
       : null;
+    const hasDailyOverride = period === 'daily' && projectMap.has(projId) && getDailyOverride(proj, currentDate) !== null;
     const percentage = totalPeriodMinutes > 0 ? Math.round((mins / totalPeriodMinutes) * 100) : 0;
     const targetPercentage = targetMinutes !== null && targetMinutes > 0
       ? Math.round((mins / targetMinutes) * 100)
@@ -224,7 +261,8 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
       minutes: mins,
       percentage,
       targetMinutes,
-      targetPercentage
+      targetPercentage,
+      hasDailyOverride
     };
   }).sort((a, b) => b.minutes - a.minutes || (b.targetMinutes || 0) - (a.targetMinutes || 0));
 
@@ -482,6 +520,11 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
                           <span className="text-amber-300/90 font-medium">
                             {formatMinutesHuman(item.targetMinutes)} مورد نیاز
                           </span>
+                          {item.hasDailyOverride && (
+                            <span className="text-[10px] bg-amber-500/15 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded">
+                              استثنا
+                            </span>
+                          )}
                           {item.targetPercentage !== null && (
                             <span
                               className={`font-semibold ${
@@ -499,6 +542,20 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
                         </>
                       ) : (
                         <span>({toPersianDigits(item.percentage)}٪)</span>
+                      )}
+                      {period === 'daily' && projectMap.has(item.projId) && onSaveProject && (
+                        <button
+                          type="button"
+                          onClick={() => openOverrideEditor(item.projId, item.targetMinutes)}
+                          className={`p-1 rounded-md transition-colors ${
+                            editingOverrideProjId === item.projId || item.hasDailyOverride
+                              ? 'text-amber-400 bg-amber-500/10 hover:bg-amber-500/20'
+                              : 'text-slate-500 hover:text-amber-300 hover:bg-slate-800'
+                          }`}
+                          title="تغییر موظفی این روز (استثنا)"
+                        >
+                          <CalendarOff className="w-3.5 h-3.5" />
+                        </button>
                       )}
                     </div>
                   </div>
@@ -526,6 +583,62 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
                       />
                     )}
                   </div>
+
+                  {/* Inline quick exception editor (Daily view only) */}
+                  {period === 'daily' && editingOverrideProjId === item.projId && (
+                    <div className="flex items-center justify-between gap-2 flex-wrap bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 mt-1">
+                      <div className="flex items-center gap-1.5" dir="ltr">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={ovHours}
+                          onChange={(e) => setOvHours(toEnglishDigits(e.target.value).replace(/[^0-9]/g, ''))}
+                          className="w-11 bg-slate-900 text-slate-100 text-xs text-center rounded-lg px-1 py-1 border border-slate-700 focus:outline-none focus:border-emerald-500 font-mono"
+                          placeholder="0"
+                        />
+                        <span className="text-[11px] text-slate-400">ساعت</span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={ovMinutes}
+                          onChange={(e) => setOvMinutes(toEnglishDigits(e.target.value).replace(/[^0-9]/g, ''))}
+                          className="w-11 bg-slate-900 text-slate-100 text-xs text-center rounded-lg px-1 py-1 border border-slate-700 focus:outline-none focus:border-emerald-500 font-mono"
+                          placeholder="0"
+                        />
+                        <span className="text-[11px] text-slate-400">دقیقه</span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => applyDailyOverride(item.projId, 0)}
+                          className="px-2.5 py-1 text-[11px] font-medium bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 rounded-lg transition-colors"
+                        >
+                          تعطیل (۰)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const h = Math.max(0, parseInt(ovHours || '0', 10) || 0);
+                            const m = Math.min(59, Math.max(0, parseInt(ovMinutes || '0', 10) || 0));
+                            applyDailyOverride(item.projId, h * 60 + m);
+                          }}
+                          className="px-2.5 py-1 text-[11px] font-medium bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors"
+                        >
+                          ثبت
+                        </button>
+                        {item.hasDailyOverride && (
+                          <button
+                            type="button"
+                            onClick={() => applyDailyOverride(item.projId, null)}
+                            className="px-2.5 py-1 text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition-colors"
+                          >
+                            بازگشت به عادی
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}

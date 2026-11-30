@@ -271,6 +271,7 @@ export default function App() {
             entries={entries}
             onDeleteEntry={handleDeleteEntry}
             onUpdateEntryNote={handleUpdateEntryNote}
+            onSaveProject={handleSaveProject}
           />
         )}
 

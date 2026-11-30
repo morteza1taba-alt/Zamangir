@@ -1,4 +1,4 @@
-import { getMonthRange } from './jalali';
+import { getMonthRange, getWeekRange, getJalaliDateString } from './jalali';
 
 /**
  * Returns Persian weekday index (0 = Saturday ... 6 = Friday) for a JS Date
@@ -9,7 +9,7 @@ export function getPersianWeekdayIndex(date = new Date()) {
 }
 
 /**
- * Check whether a project has any active time target configured
+ * Check whether a project has any active base time target configured
  */
 export function hasTimeTarget(timeTarget) {
   if (!timeTarget || !timeTarget.type || timeTarget.type === 'none') {
@@ -28,21 +28,49 @@ export function hasTimeTarget(timeTarget) {
 }
 
 /**
- * Calculate required target minutes for a project in a given report period ('daily' | 'weekly' | 'monthly')
+ * Get date-specific override in minutes for a project on a given Date, or null if none.
+ */
+export function getDailyOverride(project, date = new Date()) {
+  const overrides = project?.targetOverrides;
+  if (!overrides || typeof overrides !== 'object') return null;
+  const key = getJalaliDateString(date);
+  if (Object.prototype.hasOwnProperty.call(overrides, key)) {
+    const val = Number(overrides[key]);
+    return Number.isFinite(val) && val >= 0 ? val : null;
+  }
+  return null;
+}
+
+/**
+ * Calculate required target minutes for a project in a given report period ('daily' | 'weekly' | 'monthly'),
+ * taking into account any date-specific exceptions in project.targetOverrides.
  * Returns null if the project has no active target.
  */
 export function getTargetMinutesForPeriod(project, period, currentDate = new Date()) {
   const target = project?.timeTarget;
-  if (!hasTimeTarget(target)) return null;
+  const hasBase = hasTimeTarget(target);
+
+  if (!hasBase) {
+    if (period === 'daily') {
+      return getDailyOverride(project, currentDate);
+    }
+    return null;
+  }
 
   if (target.type === 'daily') {
     const days = target.dailyMinutes || [0, 0, 0, 0, 0, 0, 0];
+    const getDayMinutes = (d) => {
+      const ov = getDailyOverride(project, d);
+      if (ov !== null) return ov;
+      return Number(days[getPersianWeekdayIndex(d)]) || 0;
+    };
+
     if (period === 'daily') {
-      const wd = getPersianWeekdayIndex(currentDate);
-      return Number(days[wd]) || 0;
+      return getDayMinutes(currentDate);
     }
     if (period === 'weekly') {
-      return days.reduce((sum, m) => sum + (Number(m) || 0), 0);
+      const { days: weekDays } = getWeekRange(currentDate);
+      return weekDays.reduce((sum, wd) => sum + getDayMinutes(wd.date), 0);
     }
     if (period === 'monthly') {
       const { start, monthLength } = getMonthRange(currentDate);
@@ -50,7 +78,7 @@ export function getTargetMinutesForPeriod(project, period, currentDate = new Dat
       for (let i = 0; i < monthLength; i++) {
         const d = new Date(start);
         d.setDate(start.getDate() + i);
-        total += Number(days[getPersianWeekdayIndex(d)]) || 0;
+        total += getDayMinutes(d);
       }
       return total;
     }
@@ -58,20 +86,62 @@ export function getTargetMinutesForPeriod(project, period, currentDate = new Dat
 
   if (target.type === 'weekly') {
     const weekly = Number(target.weeklyMinutes) || 0;
-    if (period === 'weekly') return weekly;
-    if (period === 'daily') return Math.round(weekly / 7);
+    const dailyAvg = Math.round(weekly / 7);
+
+    if (period === 'daily') {
+      const ov = getDailyOverride(project, currentDate);
+      return ov !== null ? ov : dailyAvg;
+    }
+    if (period === 'weekly') {
+      const { days: weekDays } = getWeekRange(currentDate);
+      let total = weekly;
+      for (const wd of weekDays) {
+        const ov = getDailyOverride(project, wd.date);
+        if (ov !== null) total += (ov - dailyAvg);
+      }
+      return Math.max(0, total);
+    }
     if (period === 'monthly') {
-      const { monthLength } = getMonthRange(currentDate);
-      return Math.round((weekly * monthLength) / 7);
+      const { start, monthLength } = getMonthRange(currentDate);
+      let total = Math.round((weekly * monthLength) / 7);
+      for (let i = 0; i < monthLength; i++) {
+        const d = new Date(start);
+        d.setDate(start.getDate() + i);
+        const ov = getDailyOverride(project, d);
+        if (ov !== null) total += (ov - dailyAvg);
+      }
+      return Math.max(0, total);
     }
   }
 
   if (target.type === 'monthly') {
     const monthly = Number(target.monthlyMinutes) || 0;
-    const { monthLength } = getMonthRange(currentDate);
-    if (period === 'monthly') return monthly;
-    if (period === 'weekly') return Math.round((monthly * 7) / monthLength);
-    if (period === 'daily') return Math.round(monthly / monthLength);
+    const { start, monthLength } = getMonthRange(currentDate);
+    const dailyAvg = Math.round(monthly / monthLength);
+
+    if (period === 'daily') {
+      const ov = getDailyOverride(project, currentDate);
+      return ov !== null ? ov : dailyAvg;
+    }
+    if (period === 'weekly') {
+      const { days: weekDays } = getWeekRange(currentDate);
+      let total = Math.round((monthly * 7) / monthLength);
+      for (const wd of weekDays) {
+        const ov = getDailyOverride(project, wd.date);
+        if (ov !== null) total += (ov - dailyAvg);
+      }
+      return Math.max(0, total);
+    }
+    if (period === 'monthly') {
+      let total = monthly;
+      for (let i = 0; i < monthLength; i++) {
+        const d = new Date(start);
+        d.setDate(start.getDate() + i);
+        const ov = getDailyOverride(project, d);
+        if (ov !== null) total += (ov - dailyAvg);
+      }
+      return Math.max(0, total);
+    }
   }
 
   return null;
