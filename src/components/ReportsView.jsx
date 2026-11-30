@@ -6,13 +6,15 @@ import {
   Clock, 
   Trash2, 
   Layers, 
-  TrendingUp 
+  TrendingUp,
+  ArrowUpDown 
 } from 'lucide-react';
 import { 
   formatJalaliFull, 
   formatMinutesHuman, 
   formatHoursDecimal, 
   formatTimeOnly,
+  getEntryTimestamp,
   toPersianDigits,
   getDayRange,
   getWeekRange,
@@ -40,12 +42,10 @@ function EntryLogRow({ entry, project, onDelete, onUpdateNote }) {
     }
   };
 
-  // Determine timestamp: for timer sessions -> endTime, for manual sessions -> createdAt or startTime
-  const targetTime = !entry.manual && entry.endTime 
-    ? new Date(entry.endTime)
-    : new Date(entry.createdAt || entry.startTime || Date.now());
-
-  const dateObj = new Date(entry.startTime || entry.createdAt);
+  // Determine timestamp using safe unified helper
+  const timestamp = getEntryTimestamp(entry);
+  const targetTime = new Date(timestamp);
+  const dateObj = new Date(entry.startTime || entry.createdAt || timestamp);
 
   return (
     <div className="py-2.5 px-2 flex flex-col md:flex-row md:items-center justify-between gap-2.5 md:gap-4 group hover:bg-slate-800/30 rounded-xl transition-colors">
@@ -126,6 +126,7 @@ function EntryLogRow({ entry, project, onDelete, onUpdateNote }) {
 export default function ReportsView({ projects, entries, onDeleteEntry, onUpdateEntryNote }) {
   const [period, setPeriod] = useState('daily'); // 'daily' | 'weekly' | 'monthly'
   const [currentDate, setCurrentDate] = useState(new Date());
+  const [sortOrder, setSortOrder] = useState('desc'); // 'desc' | 'asc'
 
   // Date Navigation
   const navigateDate = (direction) => {
@@ -164,16 +165,18 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
     rangeTitle = r.title;
   }
 
-  // Filter entries in range & sort newest first
+  // Filter entries in range & sort by timestamp
   const filteredEntries = entries
     .filter((e) => {
       const t = new Date(e.startTime || e.createdAt).getTime();
       return t >= rangeStart.getTime() && t <= rangeEnd.getTime();
     })
     .sort((a, b) => {
-      const timeA = new Date((!a.manual && a.endTime) || a.startTime || a.createdAt || 0).getTime();
-      const timeB = new Date((!b.manual && b.endTime) || b.startTime || b.createdAt || 0).getTime();
-      return timeB - timeA;
+      const timeA = getEntryTimestamp(a);
+      const timeB = getEntryTimestamp(b);
+      const diff = sortOrder === 'desc' ? (timeB - timeA) : (timeA - timeB);
+      if (diff !== 0) return diff;
+      return String(b.id || '').localeCompare(String(a.id || ''));
     });
 
   // Calculate project breakdown
@@ -530,14 +533,27 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
         )}
       </div>
 
-      {/* Detailed Entry Logs with inline note editor and timestamp */}
+      {/* Detailed Entry Logs with inline note editor, timestamp, and sort toggle */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
-        <h3 className="font-bold text-slate-200 text-sm mb-4 flex items-center justify-between">
-          <span>لیست جزئیات لاگ‌های ثبت‌شده</span>
-          <span className="text-xs font-normal text-slate-400">
-            {toPersianDigits(filteredEntries.length)} مورد
-          </span>
-        </h3>
+        <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+          <div className="flex items-center gap-2">
+            <h3 className="font-bold text-slate-200 text-sm">لیست جزئیات لاگ‌های ثبت‌شده</h3>
+            <span className="text-xs font-normal text-slate-400 bg-slate-800 px-2 py-0.5 rounded-full border border-slate-700/60">
+              {toPersianDigits(filteredEntries.length)} مورد
+            </span>
+          </div>
+
+          {/* Sort order toggle button */}
+          <button
+            type="button"
+            onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition-all active:scale-95"
+            title="تغییر جهت چیدمان لاگ‌ها"
+          >
+            <ArrowUpDown className="w-3.5 h-3.5 text-emerald-400" />
+            <span>{sortOrder === 'desc' ? 'جدیدترین در ابتدا' : 'قدیمی‌ترین در ابتدا'}</span>
+          </button>
+        </div>
 
         {filteredEntries.length === 0 ? (
           <div className="text-center py-8 text-slate-500 text-xs">

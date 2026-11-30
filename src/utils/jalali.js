@@ -96,6 +96,32 @@ export function formatTimeOnly(date = new Date()) {
 }
 
 /**
+ * Safely extract numeric timestamp from an entry for sorting & time display
+ */
+export function getEntryTimestamp(entry) {
+  if (!entry) return 0;
+  // If timer entry with endTime:
+  if (!entry.manual && entry.endTime) {
+    const t = new Date(entry.endTime).getTime();
+    if (!isNaN(t) && t > 0) return t;
+  }
+  // If manual entry with createdAt:
+  if (entry.createdAt) {
+    const t = new Date(entry.createdAt).getTime();
+    if (!isNaN(t) && t > 0) return t;
+  }
+  if (entry.endTime) {
+    const t = new Date(entry.endTime).getTime();
+    if (!isNaN(t) && t > 0) return t;
+  }
+  if (entry.startTime) {
+    const t = new Date(entry.startTime).getTime();
+    if (!isNaN(t) && t > 0) return t;
+  }
+  return 0;
+}
+
+/**
  * Format seconds into HH:MM:SS or MM:SS
  */
 export function formatTimer(totalSeconds) {

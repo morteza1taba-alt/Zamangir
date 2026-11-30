@@ -37,19 +37,25 @@ export default function SettingsView({ onSync, isSyncing, syncStatus }) {
 
   // Force update app and clear service worker caches
   const handleForceUpdate = async () => {
-    if ('serviceWorker' in navigator) {
-      const regs = await navigator.serviceWorker.getRegistrations();
-      for (const reg of regs) {
-        await reg.unregister();
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        for (const reg of regs) {
+          await reg.unregister();
+        }
       }
-    }
-    if ('caches' in window) {
-      const keys = await caches.keys();
-      for (const k of keys) {
-        await caches.delete(k);
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        for (const k of keys) {
+          await caches.delete(k);
+        }
       }
+    } catch (e) {
+      console.warn('Cache clear error:', e);
     }
-    window.location.reload(true);
+    // Force hard reload bypassing browser disk cache
+    const baseUrl = window.location.origin + window.location.pathname;
+    window.location.href = baseUrl + '?update=' + Date.now();
   };
 
   // Export JSON backup

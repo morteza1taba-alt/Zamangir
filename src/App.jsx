@@ -316,7 +316,7 @@ export default function App() {
 
       {/* Footer */}
       <footer className="border-t border-slate-900 py-4 text-center text-xs text-slate-500">
-        زمانگیر &bull; ثبت هوشمند و امن زمان &bull; بدون نیاز به سرور
+        زمانگیر &bull; ثبت هوشمند و امن زمان &bull; نگارش ۱۱
       </footer>
 
     </div>

@@ -1,3 +1,5 @@
+import { getEntryTimestamp } from './jalali';
+
 // Local Storage and Data Layer with Conflict-Free Merging for Sync
 
 const STORAGE_KEYS = {
@@ -151,9 +153,9 @@ export function getStoredEntries() {
     return entries
       .filter(e => !e.isDeleted)
       .sort((a, b) => {
-        const timeA = new Date((!a.manual && a.endTime) || a.startTime || a.createdAt || 0).getTime();
-        const timeB = new Date((!b.manual && b.endTime) || b.startTime || b.createdAt || 0).getTime();
-        return timeB - timeA;
+        const diff = getEntryTimestamp(b) - getEntryTimestamp(a);
+        if (diff !== 0) return diff;
+        return String(b.id || '').localeCompare(String(a.id || ''));
       });
   } catch (err) {
     console.error('Error reading entries:', err);
