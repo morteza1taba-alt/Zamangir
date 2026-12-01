@@ -95,7 +95,7 @@ export default function App() {
   const triggerSyncRef = useRef(triggerSync);
   triggerSyncRef.current = triggerSync;
 
-  // Auto-Sync on mount, focus, visibility change, reconnect, and periodic polling (every 20s)
+  // Auto-Sync on mount, focus, visibility change, and reconnect (no background polling interval)
   useEffect(() => {
     const runAutoSync = (minIntervalMs = 5000, silent = true) => {
       const s = getSettings();
@@ -123,18 +123,10 @@ export default function App() {
     window.addEventListener('focus', handleVisibilityOrFocus);
     window.addEventListener('online', handleOnline);
 
-    // Poll every 20 seconds while app is open and visible
-    const pollInterval = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        runAutoSync(18000, true);
-      }
-    }, 20000);
-
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
       window.removeEventListener('focus', handleVisibilityOrFocus);
       window.removeEventListener('online', handleOnline);
-      clearInterval(pollInterval);
     };
   }, []);
 
