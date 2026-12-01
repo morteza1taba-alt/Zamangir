@@ -3,17 +3,13 @@ import {
   ChevronRight, 
   ChevronLeft, 
   Calendar as CalendarIcon, 
-  Clock, 
   Trash2, 
-  Layers, 
-  TrendingUp,
   ArrowUpDown,
   CalendarOff 
 } from 'lucide-react';
 import { 
   formatJalaliFull, 
   formatMinutesHuman, 
-  formatHoursDecimal, 
   formatTimeOnly,
   getEntryTimestamp,
   getJalaliDateString,
@@ -241,8 +237,6 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
     }
   });
 
-  const activeProjectsCount = Object.keys(projectTotals).length;
-
   const projectBreakdown = Array.from(breakdownIds).map((projId) => {
     const mins = projectTotals[projId] || 0;
     const proj = projectMap.get(projId) || { title: 'پروژه حذف‌شده', color: '#64748b' };
@@ -382,56 +376,6 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
           >
             امروز
           </button>
-        </div>
-
-      </div>
-
-      {/* Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-medium text-slate-400">مجموع زمان صرف‌شده</span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-400">
-              <Clock className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-black text-slate-100 tracking-tight">
-            {formatMinutesHuman(totalPeriodMinutes)}
-          </div>
-          <p className="text-xs text-slate-500 mt-1">
-            معادل {formatHoursDecimal(totalPeriodMinutes)}
-          </p>
-        </div>
-
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-medium text-slate-400">تعداد نوبت‌های ثبت‌شده</span>
-            <div className="w-8 h-8 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-400">
-              <Layers className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-black text-slate-100 tracking-tight">
-            {toPersianDigits(filteredEntries.length)} <span className="text-sm font-normal text-slate-400">بار</span>
-          </div>
-          <p className="text-xs text-slate-500 mt-1">
-            در این بازه زمانی
-          </p>
-        </div>
-
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-medium text-slate-400">تعداد پروژه‌های فعال</span>
-            <div className="w-8 h-8 rounded-xl bg-purple-500/10 flex items-center justify-center text-purple-400">
-              <TrendingUp className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-black text-slate-100 tracking-tight">
-            {toPersianDigits(activeProjectsCount)} <span className="text-sm font-normal text-slate-400">پروژه</span>
-          </div>
-          <p className="text-xs text-slate-500 mt-1">
-            دارای زمان ثبت‌شده
-          </p>
         </div>
 
       </div>
