@@ -243,7 +243,6 @@ export default function App() {
         {activeTab === 'projects' && (
           <ProjectCards
             projects={projects}
-            entries={entries}
             activeTimer={activeTimer}
             onStartTimer={handleStartTimer}
             onRequestStopTimer={handleStopTimer}

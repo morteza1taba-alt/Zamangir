@@ -3,8 +3,6 @@ import {
   FolderPlus, 
   Play, 
   Square,
-  Clock, 
-  Calendar, 
   Trash2, 
   Edit2,
   PlusCircle,
@@ -14,10 +12,8 @@ import {
   Target
 } from 'lucide-react';
 import { 
-  formatMinutesHuman, 
   formatTimer, 
-  toPersianDigits, 
-  getDayRange 
+  toPersianDigits
 } from '../utils/jalali';
 import { hasTimeTarget } from '../utils/targets';
 
@@ -37,7 +33,7 @@ function ActiveCardTimer({ startTime, onStop }) {
   }, [startTime]);
 
   return (
-    <div className="mt-3 pt-3 border-t border-slate-800 flex flex-col gap-2">
+    <div className="mt-4 pt-3 border-t border-slate-800 flex flex-col gap-2">
       {/* Timer badge */}
       <div className="flex items-center justify-between bg-emerald-500/10 border border-emerald-500/25 rounded-xl px-3 py-2">
         <div className="flex items-center gap-2">
@@ -66,7 +62,6 @@ function ActiveCardTimer({ startTime, onStop }) {
 
 export default function ProjectCards({
   projects,
-  entries,
   activeTimer,
   onStartTimer,
   onRequestStopTimer,
@@ -77,7 +72,6 @@ export default function ProjectCards({
   onOpenNewProjectModal,
   onReorderProjects
 }) {
-  const { start: todayStart, end: todayEnd } = getDayRange(new Date());
 
   // Drag and drop state
   const [draggedIndex, setDraggedIndex] = useState(null);
@@ -156,32 +150,12 @@ export default function ProjectCards({
     setDragOverIndex(null);
   };
 
-  // Calculate today's minutes and total minutes for a project
-  const getProjectStats = (projectId) => {
-    let todayMins = 0;
-    let totalMins = 0;
-
-    for (const entry of entries) {
-      if (entry.projectId !== projectId) continue;
-      const mins = Number(entry.durationMinutes) || 0;
-      totalMins += mins;
-
-      const entryDate = new Date(entry.startTime || entry.createdAt);
-      if (entryDate >= todayStart && entryDate <= todayEnd) {
-        todayMins += mins;
-      }
-    }
-
-    return { todayMins, totalMins };
-  };
-
   return (
     <div className="space-y-6">
       
       {/* Projects Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {projects.map((project, index) => {
-          const { todayMins, totalMins } = getProjectStats(project.id);
           const isCurrentActive = activeTimer?.projectId === project.id;
           const isDragging = draggedIndex === index;
           const isDragOver = dragOverIndex === index && draggedIndex !== index;
@@ -302,57 +276,34 @@ export default function ProjectCards({
                 )}
               </div>
 
-              {/* Time stats */}
-              <div className="mt-4 pt-3 border-t border-slate-800/80 space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-400 flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>امروز:</span>
-                  </span>
-                  <span className="font-semibold text-slate-200">
-                    {formatMinutesHuman(todayMins)}
-                  </span>
+              {/* Bottom Card Controls: Active Timer or Start/Manual buttons */}
+              {isCurrentActive ? (
+                <ActiveCardTimer
+                  startTime={activeTimer.startTime}
+                  onStop={onRequestStopTimer}
+                />
+              ) : (
+                <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center gap-2">
+                  {/* Start timer button */}
+                  <button
+                    onClick={() => onStartTimer(project.id)}
+                    className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold bg-emerald-600/90 hover:bg-emerald-500 text-white shadow-sm active:scale-[0.98] transition-all"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>شروع تایمر</span>
+                  </button>
+
+                  {/* Manual entry button */}
+                  <button
+                    onClick={() => onOpenManualEntry(project.id)}
+                    title="ثبت دستی زمان برای این پروژه"
+                    className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 active:scale-[0.98] transition-all"
+                  >
+                    <PlusCircle className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>ثبت دستی</span>
+                  </button>
                 </div>
-
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-500 flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-slate-500" />
-                    <span>مجموع کل:</span>
-                  </span>
-                  <span className="text-slate-400">
-                    {formatMinutesHuman(totalMins)}
-                  </span>
-                </div>
-
-                {/* Bottom Card Controls: Active Timer or Start/Manual buttons */}
-                {isCurrentActive ? (
-                  <ActiveCardTimer
-                    startTime={activeTimer.startTime}
-                    onStop={onRequestStopTimer}
-                  />
-                ) : (
-                  <div className="mt-3 pt-3 border-t border-slate-800/80 flex items-center gap-2">
-                    {/* Start timer button */}
-                    <button
-                      onClick={() => onStartTimer(project.id)}
-                      className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold bg-emerald-600/90 hover:bg-emerald-500 text-white shadow-sm active:scale-[0.98] transition-all"
-                    >
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                      <span>شروع تایمر</span>
-                    </button>
-
-                    {/* Manual entry button */}
-                    <button
-                      onClick={() => onOpenManualEntry(project.id)}
-                      title="ثبت دستی زمان برای این پروژه"
-                      className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 active:scale-[0.98] transition-all"
-                    >
-                      <PlusCircle className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>ثبت دستی</span>
-                    </button>
-                  </div>
-                )}
-              </div>
+              )}
 
             </div>
           );
@@ -361,7 +312,7 @@ export default function ProjectCards({
         {/* Add New Project card at the end of the list */}
         <button
           onClick={onOpenNewProjectModal}
-          className="border-2 border-dashed border-slate-800 hover:border-slate-700 bg-slate-900/30 hover:bg-slate-900/60 rounded-2xl p-6 flex flex-col items-center justify-center text-center transition-all group min-h-[190px]"
+          className="border-2 border-dashed border-slate-800 hover:border-slate-700 bg-slate-900/30 hover:bg-slate-900/60 rounded-2xl p-6 flex flex-col items-center justify-center text-center transition-all group min-h-[140px]"
         >
           <div className="w-12 h-12 rounded-2xl bg-slate-800 group-hover:bg-emerald-500/20 flex items-center justify-center mb-3 transition-colors">
             <FolderPlus className="w-6 h-6 text-slate-400 group-hover:text-emerald-400 transition-colors" />
