@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Header from './components/Header';
 import ProjectCards from './components/ProjectCards';
 import ReportsView from './components/ReportsView';
@@ -40,6 +40,8 @@ export default function App() {
   const [settings, setSettings] = useState(getSettings());
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncStatus, setSyncStatus] = useState(null);
+  const isSyncingRef = useRef(false);
+  const lastAutoSyncRef = useRef(0);
 
   // Update document title with timer if running
   useEffect(() => {
@@ -59,22 +61,19 @@ export default function App() {
     return () => clearInterval(interval);
   }, [activeTimer, projects]);
 
-  // Initial Auto-Sync if token and repo configured
-  useEffect(() => {
-    const s = getSettings();
-    if (s.githubToken && s.githubRepo && navigator.onLine) {
-      triggerSync(false);
-    }
-  }, []);
-
   // Sync handler
-  const triggerSync = async (userInitiated = true) => {
-    if (isSyncing) return;
-    setIsSyncing(true);
-    setSyncStatus(null);
+  const triggerSync = async (userInitiated = true, silent = false) => {
+    if (isSyncingRef.current) return;
+    isSyncingRef.current = true;
+    if (!silent) {
+      setIsSyncing(true);
+      setSyncStatus(null);
+    }
     try {
       const result = await syncWithGitHub();
-      setSyncStatus(result);
+      if (!silent || result.success) {
+        setSyncStatus(result);
+      }
       if (result.success) {
         // Refresh local data
         setProjects(getStoredProjects());
@@ -82,11 +81,62 @@ export default function App() {
         setSettings(getSettings());
       }
     } catch (err) {
-      setSyncStatus({ success: false, message: 'خطا در ارتباط با گیت‌هاب: ' + err.message });
+      if (!silent) {
+        setSyncStatus({ success: false, message: 'خطا در ارتباط با گیت‌هاب: ' + err.message });
+      }
     } finally {
-      setIsSyncing(false);
+      isSyncingRef.current = false;
+      if (!silent) {
+        setIsSyncing(false);
+      }
     }
   };
+
+  const triggerSyncRef = useRef(triggerSync);
+  triggerSyncRef.current = triggerSync;
+
+  // Auto-Sync on mount, focus, visibility change, reconnect, and periodic polling (every 20s)
+  useEffect(() => {
+    const runAutoSync = (minIntervalMs = 5000, silent = true) => {
+      const s = getSettings();
+      if (!s.githubToken || !s.githubRepo || !navigator.onLine) return;
+      const now = Date.now();
+      if (now - lastAutoSyncRef.current < minIntervalMs) return;
+      lastAutoSyncRef.current = now;
+      triggerSyncRef.current(false, silent);
+    };
+
+    // Initial sync on load (non-silent so user sees initial sync badge)
+    runAutoSync(0, false);
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        runAutoSync(5000, true);
+      }
+    };
+
+    const handleOnline = () => {
+      runAutoSync(2000, true);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    window.addEventListener('online', handleOnline);
+
+    // Poll every 20 seconds while app is open and visible
+    const pollInterval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        runAutoSync(18000, true);
+      }
+    }, 20000);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      window.removeEventListener('online', handleOnline);
+      clearInterval(pollInterval);
+    };
+  }, []);
 
   // Timer controls - direct start & stop without popups
   const handleStartTimer = (projectId) => {
