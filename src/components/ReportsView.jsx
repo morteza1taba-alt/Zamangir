@@ -7,19 +7,80 @@ import {
   ArrowUpDown,
   CalendarOff 
 } from 'lucide-react';
+import jalaali from 'jalaali-js';
 import { 
   formatJalaliFull, 
+  formatJalaliDate,
   formatMinutesHuman, 
   formatTimeOnly,
   getEntryTimestamp,
+  getJalaliDate,
   getJalaliDateString,
+  jalaliToDate,
+  PERSIAN_MONTH_NAMES,
   toPersianDigits,
   toEnglishDigits,
   getDayRange,
   getWeekRange,
   getMonthRange
 } from '../utils/jalali';
-import { getTargetMinutesForPeriod, getDailyOverride } from '../utils/targets';
+import { getTargetMinutesForPeriod, getTargetMinutesForRange, getDailyOverride } from '../utils/targets';
+
+// Compact Jalali date selector (Day / Month / Year)
+function JalaliDateSelect({ value, onChange, years }) {
+  const daysInMonth = jalaali.jalaaliMonthLength(value.jy, value.jm);
+  const clampedDay = Math.min(value.jd, daysInMonth);
+
+  const updatePart = (part, numVal) => {
+    const next = { ...value, [part]: numVal };
+    const maxD = jalaali.jalaaliMonthLength(next.jy, next.jm);
+    if (next.jd > maxD) next.jd = maxD;
+    onChange(next);
+  };
+
+  return (
+    <div className="flex items-center gap-1.5">
+      <select
+        value={clampedDay}
+        onChange={(e) => updatePart('jd', parseInt(e.target.value, 10))}
+        className="bg-slate-800 text-slate-100 text-xs rounded-lg px-2 py-1.5 border border-slate-700 focus:outline-none focus:border-emerald-500"
+        aria-label="روز"
+      >
+        {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((d) => (
+          <option key={d} value={d}>
+            {toPersianDigits(d)}
+          </option>
+        ))}
+      </select>
+
+      <select
+        value={value.jm}
+        onChange={(e) => updatePart('jm', parseInt(e.target.value, 10))}
+        className="bg-slate-800 text-slate-100 text-xs rounded-lg px-2 py-1.5 border border-slate-700 focus:outline-none focus:border-emerald-500"
+        aria-label="ماه"
+      >
+        {PERSIAN_MONTH_NAMES.map((name, idx) => (
+          <option key={idx + 1} value={idx + 1}>
+            {name}
+          </option>
+        ))}
+      </select>
+
+      <select
+        value={value.jy}
+        onChange={(e) => updatePart('jy', parseInt(e.target.value, 10))}
+        className="bg-slate-800 text-slate-100 text-xs rounded-lg px-2 py-1.5 border border-slate-700 focus:outline-none focus:border-emerald-500"
+        aria-label="سال"
+      >
+        {years.map((y) => (
+          <option key={y} value={y}>
+            {toPersianDigits(y)}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
 
 // Subcomponent for each log row with inline note editing
 function EntryLogRow({ entry, project, onDelete, onUpdateNote }) {
@@ -123,13 +184,69 @@ function EntryLogRow({ entry, project, onDelete, onUpdateNote }) {
 }
 
 export default function ReportsView({ projects, entries, onDeleteEntry, onUpdateEntryNote, onSaveProject }) {
-  const [period, setPeriod] = useState('daily'); // 'daily' | 'weekly' | 'monthly'
+  const [period, setPeriod] = useState('daily'); // 'daily' | 'weekly' | 'monthly' | 'custom'
   const [currentDate, setCurrentDate] = useState(new Date());
+  const [customStart, setCustomStart] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 6);
+    return getJalaliDate(d);
+  });
+  const [customEnd, setCustomEnd] = useState(() => getJalaliDate(new Date()));
   const [sortOrder, setSortOrder] = useState('desc'); // 'desc' | 'asc'
   const [weeklyChartProjectId, setWeeklyChartProjectId] = useState('all');
   const [editingOverrideProjId, setEditingOverrideProjId] = useState(null);
   const [ovHours, setOvHours] = useState('0');
   const [ovMinutes, setOvMinutes] = useState('0');
+
+  const todayJ = getJalaliDate(new Date());
+  const minEntryYear = entries.reduce((minY, e) => {
+    const t = getEntryTimestamp(e);
+    if (!t) return minY;
+    const jy = getJalaliDate(t).jy;
+    return jy < minY ? jy : minY;
+  }, todayJ.jy - 2);
+  const startYear = Math.min(minEntryYear, customStart.jy, todayJ.jy - 2);
+  const endYear = Math.max(todayJ.jy + 1, customEnd.jy);
+  const jalaliYears = Array.from({ length: endYear - startYear + 1 }, (_, i) => startYear + i);
+
+  const compareJalali = (a, b) => {
+    if (a.jy !== b.jy) return a.jy - b.jy;
+    if (a.jm !== b.jm) return a.jm - b.jm;
+    return a.jd - b.jd;
+  };
+
+  const handleCustomStartChange = (nextStart) => {
+    setCustomStart(nextStart);
+    if (compareJalali(nextStart, customEnd) > 0) {
+      setCustomEnd(nextStart);
+    }
+  };
+
+  const handleCustomEndChange = (nextEnd) => {
+    setCustomEnd(nextEnd);
+    if (compareJalali(nextEnd, customStart) < 0) {
+      setCustomStart(nextEnd);
+    }
+  };
+
+  const applyCustomPreset = (preset) => {
+    const now = new Date();
+    if (preset === '7d') {
+      const start = new Date(now);
+      start.setDate(now.getDate() - 6);
+      setCustomStart(getJalaliDate(start));
+      setCustomEnd(getJalaliDate(now));
+    } else if (preset === '30d') {
+      const start = new Date(now);
+      start.setDate(now.getDate() - 29);
+      setCustomStart(getJalaliDate(start));
+      setCustomEnd(getJalaliDate(now));
+    } else if (preset === 'thisMonth') {
+      const cur = getJalaliDate(now);
+      setCustomStart({ jy: cur.jy, jm: cur.jm, jd: 1 });
+      setCustomEnd(cur);
+    }
+  };
 
   // Date Navigation
   const navigateDate = (direction) => {
@@ -161,11 +278,19 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
     rangeEnd = r.end;
     weekDaysInfo = r.days;
     rangeTitle = `هفته از ${r.days[0].formatted} تا ${r.days[6].formatted}`;
-  } else {
+  } else if (period === 'monthly') {
     const r = getMonthRange(currentDate);
     rangeStart = r.start;
     rangeEnd = r.end;
     rangeTitle = r.title;
+  } else {
+    const startDays = jalaali.jalaaliMonthLength(customStart.jy, customStart.jm);
+    const endDays = jalaali.jalaaliMonthLength(customEnd.jy, customEnd.jm);
+    rangeStart = jalaliToDate(customStart.jy, customStart.jm, Math.min(customStart.jd, startDays), 0, 0, 0);
+    rangeEnd = jalaliToDate(customEnd.jy, customEnd.jm, Math.min(customEnd.jd, endDays), 23, 59, 59);
+    rangeEnd.setMilliseconds(999);
+    const dayCount = Math.max(1, Math.round((rangeEnd.getTime() - rangeStart.getTime()) / (1000 * 60 * 60 * 24)));
+    rangeTitle = `از ${formatJalaliDate(rangeStart)} تا ${formatJalaliDate(rangeEnd)} (${toPersianDigits(dayCount)} روز)`;
   }
 
   // Filter entries in range & sort by timestamp
@@ -229,7 +354,9 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
   let totalTargetMinutes = 0;
 
   projects.forEach((p) => {
-    const t = getTargetMinutesForPeriod(p, period, currentDate);
+    const t = period === 'custom'
+      ? getTargetMinutesForRange(p, rangeStart, rangeEnd)
+      : getTargetMinutesForPeriod(p, period, currentDate);
     const hasOv = period === 'daily' && getDailyOverride(p, currentDate) !== null;
     if ((t !== null && t > 0) || hasOv) {
       if (t !== null && t > 0) totalTargetMinutes += t;
@@ -241,7 +368,9 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
     const mins = projectTotals[projId] || 0;
     const proj = projectMap.get(projId) || { title: 'پروژه حذف‌شده', color: '#64748b' };
     const targetMinutes = projectMap.has(projId)
-      ? getTargetMinutesForPeriod(proj, period, currentDate)
+      ? (period === 'custom'
+          ? getTargetMinutesForRange(proj, rangeStart, rangeEnd)
+          : getTargetMinutesForPeriod(proj, period, currentDate))
       : null;
     const hasDailyOverride = period === 'daily' && projectMap.has(projId) && getDailyOverride(proj, currentDate) !== null;
     const percentage = totalPeriodMinutes > 0 ? Math.round((mins / totalPeriodMinutes) * 100) : 0;
@@ -309,75 +438,145 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
     <div className="space-y-6">
       
       {/* Top Header: Period Selector & Date Navigator */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col md:flex-row items-center justify-between gap-4">
-        
-        {/* Period Tabs */}
-        <div className="flex items-center gap-1.5 bg-slate-950 p-1.5 rounded-xl border border-slate-800/80 w-full sm:w-auto justify-center">
-          <button
-            onClick={() => setPeriod('daily')}
-            className={`flex-1 sm:flex-none px-4 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition-all ${
-              period === 'daily'
-                ? 'bg-emerald-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            روزانه
-          </button>
-          <button
-            onClick={() => setPeriod('weekly')}
-            className={`flex-1 sm:flex-none px-4 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition-all ${
-              period === 'weekly'
-                ? 'bg-emerald-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            هفتگی
-          </button>
-          <button
-            onClick={() => setPeriod('monthly')}
-            className={`flex-1 sm:flex-none px-4 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition-all ${
-              period === 'monthly'
-                ? 'bg-emerald-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            ماهانه
-          </button>
-        </div>
-
-        {/* Date Navigator */}
-        <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
-          <button
-            onClick={() => navigateDate(-1)}
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
-            title="دوره قبل"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-
-          <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-800/80 rounded-xl border border-slate-700/80">
-            <CalendarIcon className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span className="text-xs sm:text-sm font-bold text-slate-100 whitespace-nowrap">
-              {rangeTitle}
-            </span>
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
+        <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+          
+          {/* Period Tabs */}
+          <div className="flex items-center gap-1.5 bg-slate-950 p-1.5 rounded-xl border border-slate-800/80 w-full sm:w-auto justify-center flex-wrap">
+            <button
+              onClick={() => setPeriod('daily')}
+              className={`flex-1 sm:flex-none px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition-all ${
+                period === 'daily'
+                  ? 'bg-emerald-600 text-white shadow-md'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              روزانه
+            </button>
+            <button
+              onClick={() => setPeriod('weekly')}
+              className={`flex-1 sm:flex-none px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition-all ${
+                period === 'weekly'
+                  ? 'bg-emerald-600 text-white shadow-md'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              هفتگی
+            </button>
+            <button
+              onClick={() => setPeriod('monthly')}
+              className={`flex-1 sm:flex-none px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition-all ${
+                period === 'monthly'
+                  ? 'bg-emerald-600 text-white shadow-md'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              ماهانه
+            </button>
+            <button
+              onClick={() => setPeriod('custom')}
+              className={`flex-1 sm:flex-none px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition-all whitespace-nowrap ${
+                period === 'custom'
+                  ? 'bg-emerald-600 text-white shadow-md'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              بازه انتخابی
+            </button>
           </div>
 
-          <button
-            onClick={() => navigateDate(1)}
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
-            title="دوره بعد"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
+          {/* Date Navigator or Custom Range Summary */}
+          {period !== 'custom' ? (
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
+              <button
+                onClick={() => navigateDate(-1)}
+                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
+                title="دوره قبل"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
 
-          <button
-            onClick={resetToToday}
-            className="text-xs px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 transition-colors"
-          >
-            امروز
-          </button>
+              <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-800/80 rounded-xl border border-slate-700/80">
+                <CalendarIcon className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span className="text-xs sm:text-sm font-bold text-slate-100 whitespace-nowrap">
+                  {rangeTitle}
+                </span>
+              </div>
+
+              <button
+                onClick={() => navigateDate(1)}
+                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
+                title="دوره بعد"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+
+              <button
+                onClick={resetToToday}
+                className="text-xs px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 transition-colors"
+              >
+                امروز
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-800/80 rounded-xl border border-slate-700/80">
+              <CalendarIcon className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span className="text-xs sm:text-sm font-bold text-slate-100 whitespace-nowrap">
+                {rangeTitle}
+              </span>
+            </div>
+          )}
+
         </div>
 
+        {/* Custom Date Range Picker Controls */}
+        {period === 'custom' && (
+          <div className="pt-3 border-t border-slate-800/80 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium text-slate-400">از تاریخ:</span>
+                <JalaliDateSelect
+                  value={customStart}
+                  onChange={handleCustomStartChange}
+                  years={jalaliYears}
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium text-slate-400">تا تاریخ:</span>
+                <JalaliDateSelect
+                  value={customEnd}
+                  onChange={handleCustomEndChange}
+                  years={jalaliYears}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => applyCustomPreset('7d')}
+                className="text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/70 transition-colors"
+              >
+                ۷ روز اخیر
+              </button>
+              <button
+                type="button"
+                onClick={() => applyCustomPreset('30d')}
+                className="text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/70 transition-colors"
+              >
+                ۳۰ روز اخیر
+              </button>
+              <button
+                type="button"
+                onClick={() => applyCustomPreset('thisMonth')}
+                className="text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/70 transition-colors"
+              >
+                ماه جاری
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Weekly Chart (if weekly view) */}
@@ -459,9 +658,14 @@ export default function ReportsView({ projects, entries, onDeleteEntry, onUpdate
 
       {/* Project Breakdown Progress Bars */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
-        <h3 className="font-bold text-slate-200 text-sm mb-4">
-          سهم و عملکرد هر پروژه در این دوره
-        </h3>
+        <div className="flex items-center justify-between gap-2 flex-wrap mb-4">
+          <h3 className="font-bold text-slate-200 text-sm">
+            سهم و عملکرد هر پروژه در این دوره
+          </h3>
+          <span className="text-xs font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-lg">
+            مجموع: {formatMinutesHuman(totalPeriodMinutes)}
+          </span>
+        </div>
 
         {projectBreakdown.length === 0 ? (
           <p className="text-xs text-slate-500 py-6 text-center">

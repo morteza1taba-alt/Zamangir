@@ -1,4 +1,5 @@
-import { getMonthRange, getWeekRange, getJalaliDateString } from './jalali';
+import jalaali from 'jalaali-js';
+import { getMonthRange, getWeekRange, getJalaliDate, getJalaliDateString } from './jalali';
 
 /**
  * Returns Persian weekday index (0 = Saturday ... 6 = Friday) for a JS Date
@@ -142,6 +143,83 @@ export function getTargetMinutesForPeriod(project, period, currentDate = new Dat
       }
       return Math.max(0, total);
     }
+  }
+
+  return null;
+}
+
+/**
+ * Calculate required target minutes for a project across an arbitrary [startDate, endDate] range (inclusive),
+ * taking into account any date-specific exceptions in project.targetOverrides.
+ * Returns null if the project has no active target and no overrides in the range.
+ */
+export function getTargetMinutesForRange(project, startDate, endDate) {
+  const start = new Date(startDate);
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(endDate);
+  end.setHours(0, 0, 0, 0);
+
+  if (isNaN(start.getTime()) || isNaN(end.getTime()) || start > end) {
+    return null;
+  }
+
+  const target = project?.timeTarget;
+  const hasBase = hasTimeTarget(target);
+
+  const daysList = [];
+  const cursor = new Date(start);
+  while (cursor <= end) {
+    daysList.push(new Date(cursor));
+    cursor.setDate(cursor.getDate() + 1);
+  }
+
+  if (!hasBase) {
+    let total = 0;
+    let foundOverride = false;
+    for (const d of daysList) {
+      const ov = getDailyOverride(project, d);
+      if (ov !== null) {
+        total += ov;
+        foundOverride = true;
+      }
+    }
+    return foundOverride ? total : null;
+  }
+
+  if (target.type === 'daily') {
+    const days = target.dailyMinutes || [0, 0, 0, 0, 0, 0, 0];
+    return daysList.reduce((sum, d) => {
+      const ov = getDailyOverride(project, d);
+      if (ov !== null) return sum + ov;
+      return sum + (Number(days[getPersianWeekdayIndex(d)]) || 0);
+    }, 0);
+  }
+
+  if (target.type === 'weekly') {
+    const weekly = Number(target.weeklyMinutes) || 0;
+    const dailyAvg = Math.round(weekly / 7);
+    let total = Math.round((weekly * daysList.length) / 7);
+    for (const d of daysList) {
+      const ov = getDailyOverride(project, d);
+      if (ov !== null) total += (ov - dailyAvg);
+    }
+    return Math.max(0, total);
+  }
+
+  if (target.type === 'monthly') {
+    const monthly = Number(target.monthlyMinutes) || 0;
+    let total = 0;
+    for (const d of daysList) {
+      const ov = getDailyOverride(project, d);
+      if (ov !== null) {
+        total += ov;
+      } else {
+        const { jy, jm } = getJalaliDate(d);
+        const monthLength = jalaali.jalaaliMonthLength(jy, jm);
+        total += Math.round(monthly / monthLength);
+      }
+    }
+    return Math.max(0, total);
   }
 
   return null;
